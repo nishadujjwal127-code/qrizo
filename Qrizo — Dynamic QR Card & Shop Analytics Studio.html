@@ -1,0 +1,2142 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Qrizo — Dynamic QR Card &amp; Shop Analytics Studio</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    :root { color-scheme: dark; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #09090b;
+      color: #fafafa;
+    }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: #09090b; }
+    ::-webkit-scrollbar-thumb { background: #27272a; border-radius: 9999px; }
+    .panel { background-color: #111114; border: 1px solid #27272a; }
+    .subpanel { background-color: #09090b; border: 1px solid #27272a; }
+    @media print {
+      body > *:not(#printArea) { display: none !important; }
+      #printArea { display: block !important; position: static !important; background: #fff !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col lg:flex-row overflow-x-hidden antialiased">
+
+  <!-- AUTHENTICATION SCREEN (UNIFIED SIGN IN / SIGN UP) -->
+  <div id="authScreen" class="fixed inset-0 z-[70] bg-[#09090b] flex items-center justify-center p-4 overflow-y-auto">
+    <div class="w-full max-w-md panel rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-lg bg-white text-zinc-950 flex items-center justify-center">
+            <i data-lucide="qr-code" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <div class="text-base font-semibold tracking-tight text-white">Qrizo</div>
+            <div class="text-xs text-zinc-400" data-i18n="authSub">QR Card &amp; Shop Portal</div>
+          </div>
+        </div>
+        <div class="flex items-center bg-zinc-900 border border-zinc-800 rounded-lg p-0.5 text-[11px] font-medium">
+          <button type="button" onclick="setLanguage('en')" class="lang-btn px-2 py-1 rounded-md transition" data-lang="en">EN</button>
+          <button type="button" onclick="setLanguage('hi')" class="lang-btn px-2 py-1 rounded-md transition" data-lang="hi">हिंदी</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 bg-zinc-950 border border-zinc-800 rounded-xl p-1 text-xs font-medium">
+        <button type="button" id="authTabSignIn" onclick="setAuthTab('signin')" class="py-2 rounded-lg bg-zinc-800 text-white transition" data-i18n="signIn">Sign In</button>
+        <button type="button" id="authTabSignUp" onclick="setAuthTab('signup')" class="py-2 rounded-lg text-zinc-400 hover:text-white transition" data-i18n="signUp">Sign Up</button>
+      </div>
+
+      <form id="authForm" onsubmit="handleAuthSubmit(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-zinc-300 mb-1.5" data-i18n="fullNameLabel">Full Name</label>
+          <input id="authName" type="text" required placeholder="Enter your name" class="w-full subpanel rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 outline-none focus:border-zinc-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-zinc-300 mb-1.5" data-i18n="passwordLabel">Password</label>
+          <input id="authPassword" type="password" required placeholder="••••••••" class="w-full subpanel rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 outline-none focus:border-zinc-500" />
+        </div>
+        <div id="authShopWrap" class="hidden">
+          <label class="block text-xs font-medium text-zinc-300 mb-1.5" data-i18n="shopNameLabel">Shop / Business Name</label>
+          <input id="authShopName" type="text" placeholder="e.g. Sharma Sweets" class="w-full subpanel rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 outline-none focus:border-zinc-500" />
+        </div>
+        <div id="authError" class="hidden text-xs text-red-400 bg-red-500/10 border border-red-500/25 rounded-xl px-3 py-2"></div>
+        <button type="submit" id="authSubmitBtn" class="w-full py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-zinc-950 text-sm font-semibold transition" data-i18n="signIn">Sign In</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- PUBLIC CUSTOMER QR / NFC LANDING PAGE (?card=serialId) -->
+  <div id="publicScanScreen" class="fixed inset-0 z-[75] bg-[#09090b] hidden items-center justify-center p-4 overflow-y-auto">
+    <div class="w-full max-w-sm panel rounded-2xl p-6 shadow-2xl space-y-5 text-center" id="publicScanBody"></div>
+  </div>
+
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="sidebarBackdrop" class="fixed inset-0 bg-black/75 z-40 hidden lg:hidden" onclick="toggleSidebar(false)"></div>
+
+  <!-- Sidebar (Admin Only) -->
+  <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-50 w-64 bg-[#0c0c0f] border-r border-zinc-800/90 flex flex-col justify-between transform -translate-x-full lg:translate-x-0 transition-transform duration-200">
+    <div>
+      <div class="h-16 px-5 flex items-center justify-between border-b border-zinc-800/90">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-white text-zinc-950 flex items-center justify-center">
+            <i data-lucide="qr-code" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <div class="text-sm font-semibold tracking-tight text-white">Qrizo</div>
+            <div class="text-[10px] text-zinc-500">qrizo.in • Studio</div>
+          </div>
+        </div>
+        <button class="lg:hidden p-1.5 text-zinc-400 hover:text-white" onclick="toggleSidebar(false)" aria-label="Close menu">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <nav class="p-3 space-y-1">
+        <button onclick="switchTab('inventory')" data-tab="inventory" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition">
+          <i data-lucide="layout-grid" class="w-4 h-4"></i>
+          <span data-i18n="navInventory">QR Inventory</span>
+        </button>
+        <button onclick="switchTab('shops')" data-tab="shops" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition">
+          <i data-lucide="store" class="w-4 h-4"></i>
+          <span data-i18n="navShops">Shops &amp; Ratings</span>
+        </button>
+        <button onclick="switchTab('shopkeeper')" data-tab="shopkeeper" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition">
+          <i data-lucide="user-check" class="w-4 h-4"></i>
+          <span data-i18n="navShopkeeper">Shopkeeper Dashboard</span>
+        </button>
+        <button onclick="switchTab('formats')" data-tab="formats" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition">
+          <i data-lucide="printer" class="w-4 h-4"></i>
+          <span data-i18n="navFormats">Print Formats &amp; A4 PDF</span>
+        </button>
+        <button onclick="switchTab('gallery')" data-tab="gallery" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition">
+          <i data-lucide="image" class="w-4 h-4"></i>
+          <span data-i18n="navGallery">Design Gallery</span>
+        </button>
+        <button onclick="switchTab('downloads')" data-tab="downloads" class="nav-btn w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition">
+          <span class="flex items-center gap-3">
+            <i data-lucide="download-cloud" class="w-4 h-4"></i>
+            <span data-i18n="navDownloads">Downloads</span>
+          </span>
+          <span id="sidebarDlBadge" class="px-1.5 py-0.5 rounded bg-zinc-800 text-[10px] font-mono text-zinc-300">0</span>
+        </button>
+        <button onclick="switchTab('activity')" data-tab="activity" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition">
+          <i data-lucide="activity" class="w-4 h-4"></i>
+          <span data-i18n="navActivity">Scan Activity</span>
+        </button>
+      </nav>
+    </div>
+
+    <div class="p-4 border-t border-zinc-800/90 space-y-3">
+      <div class="panel rounded-xl p-3 space-y-1.5 text-xs">
+        <div class="text-[10px] text-zinc-500 uppercase tracking-wider font-semibold" data-i18n="liveSummary">Live Summary</div>
+        <div class="flex justify-between"><span class="text-zinc-400" data-i18n="activeCards">Active Cards</span><span id="sidebarActiveCount" class="font-semibold text-emerald-400">0</span></div>
+        <div class="flex justify-between"><span class="text-zinc-400" data-i18n="weekRatings">This Week</span><span id="sidebarWeekRatings" class="font-semibold text-amber-400">0</span></div>
+        <div class="flex justify-between"><span class="text-zinc-400" data-i18n="monthRatings">This Month</span><span id="sidebarMonthRatings" class="font-semibold text-white">0</span></div>
+        <div class="flex justify-between"><span class="text-zinc-400" data-i18n="dlSingleShort">Single DL</span><span id="sidebarSingleDl" class="font-semibold text-sky-400">0</span></div>
+        <div class="flex justify-between"><span class="text-zinc-400" data-i18n="dlBulkShort">Bulk DL</span><span id="sidebarBulkDl" class="font-semibold text-purple-400">0</span></div>
+      </div>
+      <button onclick="resetDemoData()" class="w-full py-2 px-3 rounded-lg border border-zinc-800 bg-zinc-900/60 hover:bg-zinc-800 text-xs text-zinc-400 hover:text-zinc-200 flex items-center justify-center gap-2 transition">
+        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+        <span data-i18n="resetDemo">Reset Sample Data</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 flex flex-col min-w-0">
+    <!-- Top Header -->
+    <header class="h-16 px-4 sm:px-6 bg-[#09090b]/95 backdrop-blur border-b border-zinc-800/90 flex items-center justify-between gap-3 sticky top-0 z-30">
+      <div class="flex items-center gap-3 min-w-0">
+        <button id="mobileMenuBtn" class="lg:hidden p-2 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white" onclick="toggleSidebar(true)" aria-label="Open menu">
+          <i data-lucide="menu" class="w-5 h-5"></i>
+        </button>
+        <h1 id="pageTitle" class="text-sm sm:text-base font-semibold text-white truncate">QR Inventory</h1>
+        <span id="roleBadge" class="hidden sm:inline-block px-2 py-0.5 rounded-md text-[10px] font-medium bg-zinc-900 border border-zinc-800 text-zinc-300">Main Admin</span>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- Language Toggle -->
+        <div class="flex items-center bg-zinc-900 border border-zinc-800 rounded-lg p-0.5 text-[11px] font-medium">
+          <button type="button" onclick="setLanguage('en')" class="lang-btn px-2 py-1 rounded-md transition" data-lang="en">EN</button>
+          <button type="button" onclick="setLanguage('hi')" class="lang-btn px-2 py-1 rounded-md transition" data-lang="hi">हिंदी</button>
+        </div>
+
+        <button id="headerBulkBtn" onclick="openCreateModal('bulk')" class="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-medium text-zinc-200 flex items-center gap-1.5 transition">
+          <i data-lucide="layers" class="w-3.5 h-3.5 text-zinc-400"></i>
+          <span class="hidden sm:inline" data-i18n="bulkBtn">Bulk Generate</span>
+        </button>
+        <button id="headerNewBtn" onclick="openCreateModal('single')" class="px-3.5 py-1.5 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold flex items-center gap-1.5 transition">
+          <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+          <span data-i18n="newCardBtn">New Card</span>
+        </button>
+        <button onclick="signOutUser()" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-medium text-zinc-400 hover:text-white flex items-center gap-1.5 transition">
+          <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline" data-i18n="signOut">Sign Out</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto space-y-6">
+
+      <!-- VIEW 1: QR INVENTORY -->
+      <section id="view-inventory" class="space-y-5">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div class="panel rounded-xl p-4">
+            <div class="text-xs text-zinc-400" data-i18n="kpiTotal">Total Unique Cards</div>
+            <div id="kpiTotalCards" class="text-2xl font-semibold text-white mt-1">0</div>
+            <div id="kpiFormatSplit" class="text-[11px] text-zinc-500 mt-1">0 (4×4) • 0 (4×6) • 0 Custom</div>
+          </div>
+          <div class="panel rounded-xl p-4">
+            <div class="text-xs text-zinc-400" data-i18n="kpiActive">Active Routing</div>
+            <div id="kpiActiveCards" class="text-2xl font-semibold text-emerald-400 mt-1">0</div>
+            <div id="kpiPausedSplit" class="text-[11px] text-zinc-500 mt-1">0 paused • 0 shops</div>
+          </div>
+          <div class="panel rounded-xl p-4">
+            <div class="text-xs text-zinc-400" data-i18n="kpiScans">Total Recorded Scans</div>
+            <div id="kpiTotalScans" class="text-2xl font-semibold text-white mt-1">0</div>
+            <div id="kpiScans24h" class="text-[11px] text-zinc-500 mt-1">0 scans in last 24h</div>
+          </div>
+          <div class="panel rounded-xl p-4">
+            <div class="text-xs text-zinc-400" data-i18n="kpiRatings">Ratings (Week / Month)</div>
+            <div class="flex items-baseline gap-2 mt-1">
+              <span id="kpiWeekRatings" class="text-2xl font-semibold text-amber-400">0</span>
+              <span class="text-xs text-zinc-500">/ <span id="kpiMonthRatings" class="text-zinc-200 font-medium">0</span> mo</span>
+            </div>
+            <div id="kpiAvgRating" class="text-[11px] text-zinc-500 mt-1">Avg 0.0 ★</div>
+          </div>
+        </div>
+
+        <div class="panel rounded-xl p-3 sm:p-4 space-y-3">
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input id="searchInput" type="text" oninput="renderInventory()" placeholder="Search serial ID, shop name, card title, or URL..." class="w-full subpanel rounded-lg pl-10 pr-4 py-2 text-sm text-white placeholder-zinc-600 outline-none focus:border-zinc-600" />
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="filterSize" onchange="renderInventory()" class="subpanel rounded-lg px-3 py-1.5 text-xs text-zinc-300 outline-none">
+              <option value="all">All Sizes (4×4, 4×6 &amp; Custom)</option>
+              <option value="4x4">4 × 4 Inches</option>
+              <option value="4x6">4 × 6 Inches</option>
+              <option value="custom">Custom Size</option>
+            </select>
+            <select id="filterStatus" onchange="renderInventory()" class="subpanel rounded-lg px-3 py-1.5 text-xs text-zinc-300 outline-none">
+              <option value="all">All Status</option>
+              <option value="active">Active Only</option>
+              <option value="paused">Paused Only</option>
+            </select>
+            <select id="filterShop" onchange="renderInventory()" class="subpanel rounded-lg px-3 py-1.5 text-xs text-zinc-300 outline-none">
+              <option value="all">All Shops</option>
+            </select>
+            <select id="sortBy" onchange="renderInventory()" class="subpanel rounded-lg px-3 py-1.5 text-xs text-zinc-300 outline-none">
+              <option value="newest">Sort: Newest</option>
+              <option value="id_asc">Sort: ID A → Z</option>
+              <option value="scans">Sort: Most Scans</option>
+              <option value="ratings_week">Sort: Week Ratings</option>
+              <option value="ratings_month">Sort: Month Ratings</option>
+            </select>
+            <div class="ml-auto flex items-center gap-1.5">
+              <button onclick="exportCSV()" title="Export CSV" class="p-2 rounded-lg subpanel hover:border-zinc-600 text-zinc-400 hover:text-white transition">
+                <i data-lucide="download" class="w-4 h-4"></i>
+              </button>
+              <button onclick="toggleViewMode()" title="Toggle Grid/List" class="p-2 rounded-lg subpanel hover:border-zinc-600 text-zinc-400 hover:text-white transition">
+                <i data-lucide="list" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="cardsContainer"></div>
+      </section>
+
+      <!-- VIEW 2: SHOPS & RATINGS -->
+      <section id="view-shops" class="hidden space-y-5">
+        <div class="panel rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-semibold text-white">Shops &amp; Ratings Overview</h2>
+            <p class="text-xs text-zinc-400 mt-0.5">Active cards, total scans, weekly &amp; monthly ratings per shop.</p>
+          </div>
+          <div class="flex items-center gap-1 bg-zinc-950 p-1 rounded-lg border border-zinc-800 self-start">
+            <button onclick="setShopPeriod('week')" data-period="week" class="period-btn px-3 py-1 rounded-md text-xs font-medium transition">This Week</button>
+            <button onclick="setShopPeriod('month')" data-period="month" class="period-btn px-3 py-1 rounded-md text-xs font-medium transition">This Month</button>
+            <button onclick="setShopPeriod('all')" data-period="all" class="period-btn px-3 py-1 rounded-md text-xs font-medium transition">All Time</button>
+          </div>
+        </div>
+
+        <div id="shopsGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+
+        <div id="adminAccessPanel" class="panel rounded-xl p-5 space-y-3">
+          <div>
+            <h3 class="text-sm font-semibold text-white">Shopkeeper Access Control (Main Admin Only)</h3>
+            <p class="text-xs text-zinc-400 mt-0.5">Grant or revoke card creation access for registered shopkeepers.</p>
+          </div>
+          <div id="usersAccessList" class="space-y-2"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: SHOPKEEPER DASHBOARD -->
+      <section id="view-shopkeeper" class="hidden space-y-5">
+        <div class="panel rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div class="text-[11px] font-medium uppercase tracking-wider text-emerald-400" data-i18n="skPortal">Shopkeeper Dashboard</div>
+            <h2 id="skShopTitle" class="text-lg font-semibold text-white mt-0.5">Shop Name</h2>
+          </div>
+          <div id="shopkeeperSelectorWrap" class="flex items-center gap-2">
+            <label class="text-xs text-zinc-400">Shop:</label>
+            <select id="shopkeeperSelect" onchange="renderShopkeeperDashboard()" class="subpanel rounded-lg px-3 py-1.5 text-xs text-white outline-none"></select>
+          </div>
+        </div>
+
+        <div id="shopkeeperKpis" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"></div>
+
+        <div class="panel rounded-xl p-5 space-y-3">
+          <h3 class="text-sm font-semibold text-white" data-i18n="skReviewsTitle">Customer Ratings &amp; Feedback</h3>
+          <div id="shopkeeperReviewsList" class="space-y-2.5 max-h-[420px] overflow-y-auto pr-1"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: PRINT FORMATS (4x4, 4x6 & CUSTOM) -->
+      <section id="view-formats" class="hidden space-y-6">
+        <div class="panel rounded-xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-base font-semibold text-white">Your Designed Cards — Ready to Print</h2>
+              <p class="text-xs text-zinc-400 mt-0.5">Save 300-DPI PNG files directly from your designed cards.</p>
+            </div>
+            <button onclick="openCreateModal('single')" class="px-3 py-1.5 rounded-lg bg-white text-zinc-950 text-xs font-semibold">+ New Card</button>
+          </div>
+          <div id="printReadyCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div class="panel rounded-xl p-5 space-y-4">
+            <div class="flex justify-between items-center">
+              <div><div class="text-[11px] text-zinc-400 uppercase font-semibold">Format 01</div><div class="text-sm font-semibold text-white">4 × 4 Inches (Square)</div></div>
+              <span class="text-[11px] font-mono text-zinc-400">1200 × 1200 px</span>
+            </div>
+            <button onclick="openCreateModal('single', '4x4')" class="w-full py-2 rounded-lg bg-white text-zinc-950 text-xs font-semibold">+ Generate 4 × 4 Cards</button>
+          </div>
+          <div class="panel rounded-xl p-5 space-y-4">
+            <div class="flex justify-between items-center">
+              <div><div class="text-[11px] text-zinc-400 uppercase font-semibold">Format 02</div><div class="text-sm font-semibold text-white">4 × 6 Inches (Portrait)</div></div>
+              <span class="text-[11px] font-mono text-zinc-400">1200 × 1800 px</span>
+            </div>
+            <button onclick="openCreateModal('single', '4x6')" class="w-full py-2 rounded-lg bg-white text-zinc-950 text-xs font-semibold">+ Generate 4 × 6 Cards</button>
+          </div>
+          <div class="panel rounded-xl p-5 space-y-3">
+            <div class="flex justify-between items-center">
+              <div><div class="text-[11px] text-amber-400 uppercase font-semibold">Format 03</div><div class="text-sm font-semibold text-white">Keyboard Custom Size</div></div>
+              <span id="studioCustomPx" class="text-[11px] font-mono text-amber-300">1500 × 2100 px</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="studioCustomW" type="number" step="0.1" min="1.5" max="24" value="5" oninput="updateStudioCustomLabel()" placeholder="Width (In)" class="subpanel rounded-lg px-2.5 py-1.5 text-xs text-white font-mono outline-none" />
+              <input id="studioCustomH" type="number" step="0.1" min="1.5" max="24" value="7" oninput="updateStudioCustomLabel()" placeholder="Height (In)" class="subpanel rounded-lg px-2.5 py-1.5 text-xs text-white font-mono outline-none" />
+            </div>
+            <button onclick="openCreateWithStudioCustom()" class="w-full py-2 rounded-lg bg-amber-400 text-zinc-950 text-xs font-semibold">+ Generate Custom Size</button>
+          </div>
+        </div>
+
+        <!-- A4 PRINT SHEET CALCULATOR & MULTI-CARD PDF -->
+        <div class="panel rounded-xl p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-semibold text-white">A4 Print Sheet &amp; PDF (1 Page में कितने कार्ड)</h2>
+              <p class="text-xs text-zinc-400 mt-0.5">A4 पेपर (8.27 × 11.69 In) पर कितने कार्ड आएंगे, ऑटो-सेट करें और सीधे PDF डाउनलोड करें।</p>
+            </div>
+            <div id="a4FitBadge" class="px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold self-start sm:self-auto">
+              1 A4 Page = 2 Cards
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div class="lg:col-span-5 space-y-3">
+              <div>
+                <label class="block text-xs text-zinc-400 mb-1">A4 Sheet Mode</label>
+                <select id="a4ModeSelect" onchange="renderA4Preview()" class="w-full subpanel rounded-lg px-3 py-2 text-xs text-white outline-none">
+                  <option value="repeat">Fill 1 A4 Page with Selected Card</option>
+                  <option value="all">Pack All Active Cards onto A4 Pages (Multi-Page PDF)</option>
+                </select>
+              </div>
+              <div id="a4CardPickerWrap">
+                <label class="block text-xs text-zinc-400 mb-1">Select Card for A4 Sheet</label>
+                <select id="a4CardSelect" onchange="renderA4Preview()" class="w-full subpanel rounded-lg px-3 py-2 text-xs text-white outline-none"></select>
+              </div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-xs text-zinc-400 mb-1">A4 Orientation</label>
+                  <select id="a4OrientSelect" onchange="renderA4Preview()" class="w-full subpanel rounded-lg px-2.5 py-2 text-xs text-white outline-none">
+                    <option value="auto">Auto (Max Cards)</option>
+                    <option value="portrait">Portrait (8.27×11.69)</option>
+                    <option value="landscape">Landscape (11.69×8.27)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs text-zinc-400 mb-1">Card Gap</label>
+                  <select id="a4GapSelect" onchange="renderA4Preview()" class="w-full subpanel rounded-lg px-2.5 py-2 text-xs text-white outline-none">
+                    <option value="0.15">4 mm Gap</option>
+                    <option value="0.06">1.5 mm Gap</option>
+                    <option value="0">0 mm (Edge-to-Edge)</option>
+                  </select>
+                </div>
+              </div>
+              <label class="inline-flex items-center gap-2 cursor-pointer text-xs text-zinc-300">
+                <input id="a4CutMarks" type="checkbox" checked onchange="renderA4Preview()" class="accent-emerald-500 rounded" />
+                <span>Show Cut Lines (कटिंग बॉर्डर दिखाएं)</span>
+              </label>
+
+              <div id="a4StatsBox" class="subpanel rounded-xl p-3 text-xs space-y-1 text-zinc-300"></div>
+
+              <div class="grid grid-cols-3 gap-2 pt-1">
+                <button type="button" onclick="downloadA4PDF()" class="py-2.5 px-2 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold flex items-center justify-center gap-1">
+                  <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+                  <span>A4 PDF</span>
+                </button>
+                <button type="button" onclick="downloadA4PNG()" class="py-2.5 px-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-semibold flex items-center justify-center gap-1">
+                  <i data-lucide="image" class="w-3.5 h-3.5"></i>
+                  <span>A4 PNG</span>
+                </button>
+                <button type="button" onclick="printA4Sheet()" class="py-2.5 px-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-semibold flex items-center justify-center gap-1">
+                  <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+                  <span>Print A4</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="lg:col-span-7 subpanel rounded-xl p-4 flex flex-col items-center justify-center">
+              <div class="text-[11px] text-zinc-400 mb-2" id="a4PreviewCaption">A4 Page 1 Preview</div>
+              <div id="a4SheetPreview" class="bg-white shadow-2xl rounded-sm overflow-hidden relative border border-zinc-700"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 5: DESIGN GALLERY -->
+      <section id="view-gallery" class="hidden space-y-5">
+        <div class="panel rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 class="text-base font-semibold text-white">Custom Design Gallery</h2>
+            <p class="text-xs text-zinc-400 mt-0.5">गैलरी से अपने नए डिज़ाइन अपलोड करें और सीधे किसी भी QR कार्ड पर लगाएं।</p>
+          </div>
+          <label class="cursor-pointer px-4 py-2 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold flex items-center gap-2 shrink-0 transition">
+            <i data-lucide="upload" class="w-4 h-4"></i>
+            <span>Upload from Gallery</span>
+            <input type="file" accept="image/*" class="hidden" onchange="handleGalleryUpload(event)" />
+          </label>
+        </div>
+        <div id="galleryGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4"></div>
+      </section>
+
+      <!-- VIEW 6: SCAN ACTIVITY LOG -->
+      <section id="view-activity" class="hidden space-y-5">
+        <div class="panel rounded-xl p-4 sm:p-5 flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-semibold text-white">QR Scan Activity Log</h2>
+            <p class="text-xs text-zinc-400 mt-0.5">Real-time log of card scans, ratings, and destinations.</p>
+          </div>
+          <button onclick="renderActivity()" class="px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 hover:bg-zinc-800 text-xs font-medium text-zinc-200 flex items-center gap-1.5">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span>Refresh</span>
+          </button>
+        </div>
+        <div class="panel rounded-xl overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-zinc-800 bg-zinc-950 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                  <th class="py-3 px-4">Date &amp; Time</th>
+                  <th class="py-3 px-4">Serial ID</th>
+                  <th class="py-3 px-4">Shop Name</th>
+                  <th class="py-3 px-4">Size</th>
+                  <th class="py-3 px-4">Rating / Action</th>
+                  <th class="py-3 px-4">Customer Note</th>
+                </tr>
+              </thead>
+              <tbody id="activityTableBody" class="divide-y divide-zinc-800/70 text-xs"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+
+      <!-- VIEW 7: DOWNLOADS TRACKER (SINGLE VS BULK) -->
+      <section id="view-downloads" class="hidden space-y-5">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+          <div class="panel rounded-xl p-4">
+            <div class="text-xs text-zinc-400" data-i18n="dlTotalLabel">Total Cards Downloaded</div>
+            <div id="dlTotalCount" class="text-2xl font-semibold text-white mt-1">0</div>
+            <div class="text-[11px] text-zinc-500 mt-1">Single + Bulk / A4</div>
+          </div>
+          <div class="panel rounded-xl p-4">
+            <div class="text-xs text-sky-400 font-medium" data-i18n="dlSingleLabel">Single Card Downloads</div>
+            <div id="dlSingleCount" class="text-2xl font-semibold text-sky-400 mt-1">0</div>
+            <div id="dlSingleSub" class="text-[11px] text-zinc-500 mt-1">0 PNG • 0 PDF</div>
+          </div>
+          <div class="panel rounded-xl p-4">
+            <div class="text-xs text-purple-400 font-medium" data-i18n="dlBulkLabel">Bulk / A4 Sheet Downloads</div>
+            <div id="dlBulkCount" class="text-2xl font-semibold text-purple-400 mt-1">0</div>
+            <div id="dlBulkSub" class="text-[11px] text-zinc-500 mt-1">0 batches (0 cards)</div>
+          </div>
+        </div>
+
+        <div class="panel rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-semibold text-white">Download History (Single &amp; Bulk)</h2>
+            <p class="text-xs text-zinc-400 mt-0.5">सिंगल कार्ड और बल्क/A4 कार्ड डाउनलोड का अलग-अलग रिकॉर्ड।</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="switchTab('formats')" class="px-3 py-1.5 rounded-lg bg-white text-zinc-950 text-xs font-semibold">Open A4 Bulk PDF</button>
+            <button onclick="clearDownloadHistory()" class="px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-400 hover:text-white">Clear Log</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="panel rounded-xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-semibold text-sky-400">Single Card Downloads</h3>
+              <span id="dlSingleBadge" class="text-xs font-mono text-zinc-400">0</span>
+            </div>
+            <div id="dlSingleList" class="space-y-2 max-h-96 overflow-y-auto pr-1"></div>
+          </div>
+          <div class="panel rounded-xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-semibold text-purple-400">Bulk / A4 Batch Downloads</h3>
+              <span id="dlBulkBadge" class="text-xs font-mono text-zinc-400">0</span>
+            </div>
+            <div id="dlBulkList" class="space-y-2 max-h-96 overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- CREATE / EDIT / BULK MODAL (ORIGINAL FLOW WITH SINGLE, BULK & 3 SIZE OPTIONS + GREEN QR & YELLOW PHOTO CONTROLS) -->
+  <div id="cardModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-3 sm:p-5 overflow-y-auto">
+    <div class="panel rounded-2xl w-full max-w-3xl my-auto overflow-hidden shadow-2xl">
+      <div class="px-5 py-4 border-b border-zinc-800 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <h3 id="modalTitle" class="text-sm sm:text-base font-semibold text-white">Create Dynamic QR Card</h3>
+          <div class="flex bg-zinc-950 border border-zinc-800 rounded-lg p-0.5 text-xs">
+            <button type="button" id="modeSingleBtn" onclick="setModalMode('single')" class="px-2.5 py-1 rounded-md font-medium transition">Single Card</button>
+            <button type="button" id="modeBulkBtn" onclick="setModalMode('bulk')" class="px-2.5 py-1 rounded-md font-medium transition">Bulk (10–100)</button>
+          </div>
+        </div>
+        <button onclick="closeCardModal()" class="p-1 text-zinc-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+
+      <form id="cardForm" onsubmit="saveCardForm(event)" class="p-5 space-y-4 max-h-[82vh] overflow-y-auto">
+        <input type="hidden" id="editCardId" value="" />
+
+        <!-- 3 Size Options -->
+        <div>
+          <label class="block text-[11px] font-medium uppercase tracking-wider text-zinc-400 mb-2">Print Format (3 Options)</label>
+          <div class="grid grid-cols-3 gap-2.5">
+            <button type="button" onclick="selectModalFormat('4x4')" id="fmtBtn4x4" class="p-2.5 rounded-xl border text-left transition">
+              <div class="text-xs font-semibold text-white">4 × 4 In</div>
+              <div class="text-[10px] text-zinc-400">1200 × 1200 px</div>
+            </button>
+            <button type="button" onclick="selectModalFormat('4x6')" id="fmtBtn4x6" class="p-2.5 rounded-xl border text-left transition">
+              <div class="text-xs font-semibold text-white">4 × 6 In</div>
+              <div class="text-[10px] text-zinc-400">1200 × 1800 px</div>
+            </button>
+            <button type="button" onclick="selectModalFormat('custom')" id="fmtBtnCustom" class="p-2.5 rounded-xl border text-left transition">
+              <div class="text-xs font-semibold text-amber-400">Custom Size</div>
+              <div class="text-[10px] text-zinc-400">Type W × H</div>
+            </button>
+          </div>
+          <div id="customSizeInputs" class="hidden grid-cols-2 gap-3 mt-2.5 subpanel rounded-xl p-3">
+            <div>
+              <label class="block text-[10px] text-amber-400 mb-1">Width (Inches)</label>
+              <input id="inputCustomW" type="number" step="0.1" min="1.5" max="24" value="5" oninput="updateModalPreview()" class="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-1.5 text-sm text-white font-mono outline-none" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-amber-400 mb-1">Height (Inches)</label>
+              <input id="inputCustomH" type="number" step="0.1" min="1.5" max="24" value="7" oninput="updateModalPreview()" class="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-1.5 text-sm text-white font-mono outline-none" />
+            </div>
+          </div>
+        </div>
+
+        <div id="bulkCountWrap" class="hidden">
+          <label class="block text-xs text-zinc-400 mb-1">Number of Cards (2–100)</label>
+          <input id="bulkCount" type="number" min="2" max="100" value="10" class="w-full subpanel rounded-lg px-3 py-2 text-sm text-white font-mono outline-none" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">Shop Name (Optional)</label>
+            <input id="inputShopName" type="text" placeholder="e.g. Sharma Sweets" class="w-full subpanel rounded-lg px-3 py-2 text-sm text-white outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">Unique Serial ID</label>
+            <input id="inputSerialId" type="text" placeholder="Auto (e.g. rev_1005)" oninput="updateModalPreview()" class="w-full subpanel rounded-lg px-3 py-2 text-sm text-white font-mono outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">Internal Card Name</label>
+            <input id="inputCardTitle" type="text" placeholder="Counter Stand #1" class="w-full subpanel rounded-lg px-3 py-2 text-sm text-white outline-none" />
+          </div>
+        </div>
+
+        <!-- Custom Design Gallery Picker -->
+        <div class="subpanel rounded-xl p-3.5 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-medium text-white">Custom Design from Gallery</span>
+            <div class="flex items-center gap-2">
+              <label class="cursor-pointer px-3 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-white flex items-center gap-1.5">
+                <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                <span>Choose from Gallery</span>
+                <input type="file" accept="image/*" class="hidden" onchange="handleModalDesignUpload(event)" />
+              </label>
+              <button type="button" onclick="clearModalDesign()" class="px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-400 hover:text-white">Default</button>
+            </div>
+          </div>
+          <div id="modalGalleryPicker" class="flex items-center gap-2 overflow-x-auto pb-1"></div>
+        </div>
+
+        <!-- Interactive Preview + Green QR Size + Yellow Photo Crop/Position -->
+        <div class="subpanel rounded-xl p-4 flex flex-col sm:flex-row items-center gap-5">
+          <div class="flex flex-col items-center gap-1.5 shrink-0">
+            <div id="modalArtworkPreview" class="bg-white rounded-xl shadow-lg overflow-hidden text-zinc-900 relative select-none" style="touch-action:none;"></div>
+            <span class="text-[10px] text-zinc-500">Drag QR or ★★★★★ anywhere</span>
+          </div>
+          <div class="space-y-3 text-xs flex-1 w-full">
+            <div id="modalPreviewDimLabel" class="font-semibold text-white">Master Artwork Preview</div>
+
+            <!-- Green QR Size Control -->
+            <div class="bg-zinc-900/90 border border-zinc-800 rounded-lg p-2.5 space-y-1.5">
+              <div class="flex justify-between text-[11px]">
+                <span class="text-emerald-400 font-medium">QR Code Size</span>
+                <span id="qrSizeValLabel" class="font-mono text-emerald-400">36%</span>
+              </div>
+              <input id="inputQrSize" type="range" min="20" max="65" value="36" oninput="onQrSizeChange(this.value)" class="w-full accent-emerald-400" />
+            </div>
+
+            <!-- Golden Stars Size / Zoom Control -->
+            <div class="bg-zinc-900/90 border border-zinc-800 rounded-lg p-2.5 space-y-1.5">
+              <div class="flex justify-between text-[11px]">
+                <span class="text-amber-400 font-medium">5 Stars Size / Zoom (★★★★★)</span>
+                <span id="starSizeValLabel" class="font-mono text-amber-400">100%</span>
+              </div>
+              <input id="inputStarSize" type="range" min="50" max="250" value="100" oninput="onStarSizeChange(this.value)" class="w-full accent-amber-400" />
+            </div>
+
+            <!-- Yellow Photo Zoom & Up/Down/Left/Right Crop Controls -->
+            <div id="bgPhotoControls" class="hidden bg-zinc-900/90 border border-zinc-800 rounded-lg p-2.5 space-y-1.5">
+              <div class="flex justify-between text-[11px]">
+                <span class="text-amber-400 font-medium">Photo Zoom / Crop</span>
+                <span id="bgZoomValLabel" class="font-mono text-amber-400">100%</span>
+              </div>
+              <input id="inputBgZoom" type="range" min="100" max="250" value="100" oninput="onBgTransformChange()" class="w-full accent-amber-400" />
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <div class="text-[10px] text-zinc-400">Left ↔ Right</div>
+                  <input id="inputBgPosX" type="range" min="0" max="100" value="50" oninput="onBgTransformChange()" class="w-full accent-amber-400" />
+                </div>
+                <div>
+                  <div class="text-[10px] text-zinc-400">Up ↕ Down</div>
+                  <input id="inputBgPosY" type="range" min="0" max="100" value="50" oninput="onBgTransformChange()" class="w-full accent-amber-400" />
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between">
+              <label class="inline-flex items-center gap-2 cursor-pointer text-[11px] text-zinc-300">
+                <input id="inputShowStars" type="checkbox" checked onchange="updateModalPreview()" class="accent-amber-400 rounded" />
+                <span>Show 5 Golden Stars (★★★★★)</span>
+              </label>
+              <button type="button" onclick="resetModalPositions()" class="px-2 py-1 rounded bg-zinc-800 text-[10px] text-zinc-300 hover:text-white">Reset</button>
+            </div>
+            <label class="inline-flex items-center gap-2 cursor-pointer text-[11px] text-emerald-400">
+              <input id="inputActiveStatus" type="checkbox" checked class="accent-emerald-500 rounded" />
+              <span>Active Routing</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Destination Links -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-[11px] font-medium uppercase tracking-wider text-zinc-400">Destination Links</label>
+            <button type="button" onclick="addPlatformRow()" class="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-white">+ Add Platform</button>
+          </div>
+          <div id="platformRows" class="space-y-2"></div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2 border-t border-zinc-800">
+          <button type="button" onclick="closeCardModal()" class="px-4 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-300">Cancel</button>
+          <button type="submit" id="modalSubmitBtn" class="px-5 py-2 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold">Create Unique QR Card</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MOBILE SCAN & RATING MODAL -->
+  <div id="scanModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="panel rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl">
+      <div class="px-5 py-3.5 bg-zinc-950 border-b border-zinc-800 flex items-center justify-between">
+        <span class="text-xs font-medium text-emerald-400">Mobile QR Landing Page</span>
+        <button onclick="closeScanModal()" class="text-zinc-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="scanModalBody" class="p-5 space-y-4 text-center"></div>
+    </div>
+  </div>
+
+  <!-- PRINT / SAVE PNG MODAL -->
+  <div id="downloadPreviewModal" class="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="panel rounded-2xl w-full max-w-md overflow-hidden shadow-2xl">
+      <div class="px-5 py-3.5 bg-zinc-950 border-b border-zinc-800 flex items-center justify-between">
+        <span class="text-xs sm:text-sm font-semibold text-white" id="dlModalTitle">Print-Ready PNG</span>
+        <button onclick="closeDownloadModal()" class="text-zinc-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="p-5 space-y-4 text-center">
+        <div class="subpanel rounded-xl p-3 flex items-center justify-center">
+          <img id="dlPreviewImg" src="" alt="Card PNG" class="max-h-72 w-auto rounded-lg shadow-lg" />
+        </div>
+        <p class="text-[11px] text-zinc-400">फोन में सेव करने के लिए <b>Gallery</b> दबाएं, फोटो को Long-Press करके <b>Save Image</b> करें, या <b>Print / Save PDF</b> चुनें।</p>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <button type="button" onclick="triggerPngDownload()" class="py-2 px-2 rounded-lg bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold flex items-center justify-center gap-1">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span>PNG</span>
+          </button>
+          <button type="button" onclick="downloadCurrentCardPDF()" class="py-2 px-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-semibold flex items-center justify-center gap-1">
+            <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+            <span>PDF</span>
+          </button>
+          <button type="button" onclick="shareGeneratedPNG()" class="py-2 px-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-semibold flex items-center justify-center gap-1">
+            <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+            <span>Gallery</span>
+          </button>
+          <button type="button" onclick="printCurrentCard()" class="py-2 px-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-semibold flex items-center justify-center gap-1">
+            <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+            <span>Print PDF</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="printArea" class="hidden"></div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 right-5 z-[80] hidden bg-zinc-900 border border-zinc-700 text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs font-medium items-center gap-2">
+    <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+    <span id="toastText">Saved</span>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'qrizo_studio_v4';
+    const now = Date.now();
+    const DAY = 86400000;
+
+    const I18N = {
+      en: {
+        authSub: 'QR Card & Shop Portal', signIn: 'Sign In', signUp: 'Sign Up',
+        fullNameLabel: 'Full Name', passwordLabel: 'Password', shopNameLabel: 'Shop / Business Name',
+        navInventory: 'QR Inventory', navShops: 'Shops & Ratings', navShopkeeper: 'Shopkeeper Dashboard',
+        navFormats: 'Print Formats & A4 PDF', navGallery: 'Design Gallery', navActivity: 'Scan Activity', navDownloads: 'Downloads', dlSingleShort: 'Single DL', dlBulkShort: 'Bulk DL', dlTotalLabel: 'Total Cards Downloaded', dlSingleLabel: 'Single Card Downloads', dlBulkLabel: 'Bulk / A4 Sheet Downloads',
+        liveSummary: 'Live Summary', activeCards: 'Active Cards', weekRatings: 'This Week', monthRatings: 'This Month',
+        resetDemo: 'Reset Sample Data', bulkBtn: 'Bulk Generate', newCardBtn: 'New Card', signOut: 'Sign Out',
+        kpiTotal: 'Total Unique Cards', kpiActive: 'Active Routing', kpiScans: 'Total Recorded Scans',
+        kpiRatings: 'Ratings (Week / Month)', skPortal: 'Shopkeeper Dashboard', skReviewsTitle: 'Customer Ratings & Feedback'
+      },
+      hi: {
+        authSub: 'QR कार्ड और शॉप पोर्टल', signIn: 'साइन इन', signUp: 'साइन अप',
+        fullNameLabel: 'पूरा नाम', passwordLabel: 'पासवर्ड', shopNameLabel: 'दुकान / बिज़नेस का नाम',
+        navInventory: 'QR इन्वेंटरी', navShops: 'दुकानें और रेटिंग', navShopkeeper: 'शॉपकीपर डैशबोर्ड',
+        navFormats: 'प्रिंट फॉर्मेट और A4 PDF', navGallery: 'डिज़ाइन गैलरी', navActivity: 'स्कैन एक्टिविटी', navDownloads: 'डाउनलोड्स', dlSingleShort: 'सिंगल DL', dlBulkShort: 'बल्क DL', dlTotalLabel: 'कुल डाउनलोड कार्ड्स', dlSingleLabel: 'सिंगल कार्ड डाउनलोड', dlBulkLabel: 'बल्क / A4 शीट डाउनलोड',
+        liveSummary: 'लाइव सारांश', activeCards: 'एक्टिव कार्ड्स', weekRatings: 'इस हफ्ते', monthRatings: 'इस महीने',
+        resetDemo: 'सैंपल डेटा रीसेट', bulkBtn: 'बल्क जनरेट', newCardBtn: 'नया कार्ड', signOut: 'साइन आउट',
+        kpiTotal: 'कुल कार्ड्स', kpiActive: 'एक्टिव रूटिंग', kpiScans: 'कुल स्कैन',
+        kpiRatings: 'रेटिंग्स (हफ्ता / महीना)', skPortal: 'शॉपकीपर डैशबोर्ड', skReviewsTitle: 'ग्राहकों की रेटिंग और फीडबैक'
+      }
+    };
+
+    function defaultData() {
+      return {
+        lang: 'en',
+        cards: [
+          {
+            id: 'c1', serialId: 'rev_1001', title: 'Front Counter Stand #1', shopName: 'Sharma Sweets & Bakery',
+            format: '4x6', widthIn: 4, heightIn: 6, active: true, customBg: null,
+            qrX: 50, qrY: 72, qrSizePct: 38, starX: 50, starY: 16, showStars: true,
+            bgZoom: 100, bgPosX: 50, bgPosY: 50, createdAt: now - 18 * DAY,
+            links: [
+              { name: 'Google Reviews', url: 'https://g.page/r/sharma-sweets/review', enabled: true },
+              { name: 'Instagram', url: 'https://instagram.com/sharmasweets', enabled: true },
+              { name: 'WhatsApp', url: 'https://wa.me/919876543210', enabled: true }
+            ]
+          },
+          {
+            id: 'c2', serialId: 'rev_1002', title: 'Billing Desk QR', shopName: 'Sharma Sweets & Bakery',
+            format: '4x4', widthIn: 4, heightIn: 4, active: true, customBg: null,
+            qrX: 50, qrY: 68, qrSizePct: 40, starX: 50, starY: 16, showStars: true,
+            bgZoom: 100, bgPosX: 50, bgPosY: 50, createdAt: now - 10 * DAY,
+            links: [
+              { name: 'Google Reviews', url: 'https://g.page/r/sharma-sweets/review', enabled: true },
+              { name: 'WhatsApp', url: 'https://wa.me/919876543210', enabled: true }
+            ]
+          },
+          {
+            id: 'c3', serialId: 'rev_1003', title: 'Mirror Station #2', shopName: 'Royal Look Salon & Spa',
+            format: 'custom', widthIn: 5, heightIn: 7, active: true, customBg: null,
+            qrX: 50, qrY: 72, qrSizePct: 36, starX: 50, starY: 15, showStars: true,
+            bgZoom: 100, bgPosX: 50, bgPosY: 50, createdAt: now - 12 * DAY,
+            links: [
+              { name: 'Google Reviews', url: 'https://g.page/r/royallook/review', enabled: true },
+              { name: 'Instagram', url: 'https://instagram.com/royallook', enabled: true }
+            ]
+          }
+        ],
+        events: [
+          { id: 'e1', cardId: 'c1', serialId: 'rev_1001', shopName: 'Sharma Sweets & Bakery', sizeLabel: '4×6', type: 'rating', stars: 5, destination: 'Google Reviews', note: 'Fresh mithai & quick service', timestamp: now - 2 * 3600000 },
+          { id: 'e2', cardId: 'c1', serialId: 'rev_1001', shopName: 'Sharma Sweets & Bakery', sizeLabel: '4×6', type: 'rating', stars: 5, destination: 'Google Reviews', note: 'Loved the kaju katli', timestamp: now - 14 * 3600000 },
+          { id: 'e3', cardId: 'c2', serialId: 'rev_1002', shopName: 'Sharma Sweets & Bakery', sizeLabel: '4×4', type: 'rating', stars: 4, destination: 'Google Reviews', note: '', timestamp: now - 2 * DAY },
+          { id: 'e4', cardId: 'c1', serialId: 'rev_1001', shopName: 'Sharma Sweets & Bakery', sizeLabel: '4×6', type: 'scan', stars: null, destination: 'Instagram', note: '', timestamp: now - 3 * DAY },
+          { id: 'e5', cardId: 'c3', serialId: 'rev_1003', shopName: 'Royal Look Salon & Spa', sizeLabel: '5×7', type: 'rating', stars: 5, destination: 'Google Reviews', note: 'Very clean salon', timestamp: now - 5 * 3600000 }
+        ],
+        galleryDesigns: [],
+        downloads: [],
+        users: [
+          { id: 'u_admin', name: 'ujjwal nishad', password: 'CRGB4165', role: 'admin', shopName: '', canCreateCards: true },
+          { id: 'u_shop1', name: 'Sharma Ji', password: 'shop123', role: 'shopkeeper', shopName: 'Sharma Sweets & Bakery', canCreateCards: false },
+          { id: 'u_shop2', name: 'Royal Look', password: 'shop123', role: 'shopkeeper', shopName: 'Royal Look Salon & Spa', canCreateCards: false }
+        ],
+        currentUserId: null
+      };
+    }
+
+    let state = loadState();
+    let currentTab = 'inventory';
+    let viewMode = 'grid';
+    let shopPeriod = 'week';
+    let authTab = 'signin';
+    let modalMode = 'single';
+    let modalFormat = '4x6';
+    let modalCustomBg = null;
+    let modalQrX = 50, modalQrY = 72, modalQrSizePct = 36;
+    let modalStarX = 50, modalStarY = 16, modalStarSizePct = 100;
+    let modalBgZoom = 100, modalBgPosX = 50, modalBgPosY = 50;
+    let modalLinks = [];
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (!Array.isArray(parsed.downloads)) parsed.downloads = [];
+          if (parsed.users) {
+            const adm = parsed.users.find(u => u.role === 'admin');
+            if (adm) { adm.name = 'ujjwal nishad'; adm.password = 'CRGB4165'; }
+          }
+          return parsed;
+        }
+      } catch (e) {}
+      return defaultData();
+    }
+
+    function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { showToast('Storage full — delete old gallery items'); } }
+
+    function setLanguage(lang) { state.lang = lang; saveState(); applyLanguage(); }
+    function applyLanguage() {
+      const lang = state.lang || 'en';
+      const dict = I18N[lang] || I18N.en;
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const k = el.getAttribute('data-i18n');
+        if (dict[k]) el.textContent = dict[k];
+      });
+      document.querySelectorAll('.lang-btn').forEach(btn => {
+        const active = btn.dataset.lang === lang;
+        btn.className = 'lang-btn px-2 py-1 rounded-md transition ' + (active ? 'bg-white text-zinc-950 font-semibold' : 'text-zinc-400 hover:text-white');
+      });
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toastText').textContent = msg;
+      el.classList.remove('hidden'); el.classList.add('flex');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => { el.classList.add('hidden'); el.classList.remove('flex'); }, 2600);
+    }
+
+    function toggleSidebar(open) {
+      const sb = document.getElementById('sidebar'), bd = document.getElementById('sidebarBackdrop');
+      if (open) { sb.classList.remove('-translate-x-full'); bd.classList.remove('hidden'); }
+      else { sb.classList.add('-translate-x-full'); bd.classList.add('hidden'); }
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      const titles = {
+        inventory: 'QR Inventory', shops: 'Shops & Ratings', shopkeeper: 'Shopkeeper Dashboard',
+        formats: 'Print Formats & A4 PDF', gallery: 'Design Gallery', downloads: 'Downloads', activity: 'Scan Activity'
+      };
+      document.getElementById('pageTitle').textContent = titles[tab] || 'Qrizo';
+      document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
+      document.getElementById('view-' + tab).classList.remove('hidden');
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.className = 'nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition ' +
+          (active ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white hover:bg-zinc-900');
+      });
+      toggleSidebar(false);
+      renderAll();
+    }
+
+    function getCurrentUser() { return (state.users || []).find(u => u.id === state.currentUserId) || null; }
+
+    function setAuthTab(tab) {
+      authTab = tab;
+      const isUp = tab === 'signup';
+      document.getElementById('authShopWrap').classList.toggle('hidden', !isUp);
+      document.getElementById('authTabSignIn').className = 'py-2 rounded-lg transition ' + (!isUp ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white');
+      document.getElementById('authTabSignUp').className = 'py-2 rounded-lg transition ' + (isUp ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white');
+      document.getElementById('authSubmitBtn').textContent = isUp ? (state.lang === 'hi' ? 'शॉपकीपर अकाउंट बनाएं' : 'Create Shopkeeper Account') : (state.lang === 'hi' ? 'साइन इन' : 'Sign In');
+      document.getElementById('authError').classList.add('hidden');
+    }
+
+    function handleAuthSubmit(e) {
+      e.preventDefault();
+      const name = document.getElementById('authName').value.trim();
+      const pass = document.getElementById('authPassword').value.trim();
+      const errEl = document.getElementById('authError');
+
+      if (name.toLowerCase() === 'ujjwal nishad' && pass === 'CRGB4165') {
+        let adm = state.users.find(u => u.role === 'admin');
+        if (!adm) { adm = { id: 'u_admin', name: 'ujjwal nishad', password: 'CRGB4165', role: 'admin', shopName: '', canCreateCards: true }; state.users.unshift(adm); }
+        state.currentUserId = adm.id; saveState(); errEl.classList.add('hidden'); applyAuthUI(); return;
+      }
+      if (name.toLowerCase() === 'ujjwal nishad') { errEl.textContent = 'Incorrect Admin password.'; errEl.classList.remove('hidden'); return; }
+
+      if (authTab === 'signin') {
+        const user = state.users.find(u => u.role !== 'admin' && u.name.toLowerCase() === name.toLowerCase() && u.password === pass);
+        if (!user) { errEl.textContent = 'Account not found or wrong password. Please Sign Up.'; errEl.classList.remove('hidden'); return; }
+        state.currentUserId = user.id; saveState(); errEl.classList.add('hidden'); applyAuthUI();
+      } else {
+        const shop = document.getElementById('authShopName').value.trim();
+        if (!shop) { errEl.textContent = 'Please enter your Shop Name.'; errEl.classList.remove('hidden'); return; }
+        if (state.users.some(u => u.name.toLowerCase() === name.toLowerCase())) { errEl.textContent = 'Name already registered. Please Sign In.'; errEl.classList.remove('hidden'); return; }
+        const newUser = { id: 'u_' + Date.now(), name, password: pass, role: 'shopkeeper', shopName: shop, canCreateCards: false };
+        state.users.push(newUser); state.currentUserId = newUser.id; saveState(); errEl.classList.add('hidden'); applyAuthUI();
+      }
+    }
+
+    function signOutUser() { state.currentUserId = null; saveState(); applyAuthUI(); }
+
+    function applyAuthUI() {
+      applyLanguage();
+      const user = getCurrentUser();
+      const authEl = document.getElementById('authScreen');
+      if (!user) { authEl.classList.remove('hidden'); lucide.createIcons(); return; }
+      authEl.classList.add('hidden');
+
+      const isAdmin = user.role === 'admin';
+      const canCreate = isAdmin || !!user.canCreateCards;
+      document.getElementById('sidebar').classList.toggle('hidden', !canCreate);
+      document.getElementById('mobileMenuBtn').classList.toggle('hidden', !canCreate);
+      document.getElementById('headerBulkBtn').classList.toggle('hidden', !canCreate);
+      document.getElementById('headerNewBtn').classList.toggle('hidden', !canCreate);
+
+      document.getElementById('roleBadge').textContent = isAdmin ? 'Main Admin' : `Shopkeeper • ${user.shopName}`;
+      switchTab(canCreate ? 'inventory' : 'shopkeeper');
+      renderUsersAccessList();
+      lucide.createIcons();
+    }
+
+    function getTimeBoundaries() {
+      const t = Date.now(), d = new Date(t);
+      return { startOfMonth: new Date(d.getFullYear(), d.getMonth(), 1).getTime(), startOfWeek: t - 7 * DAY, start24h: t - DAY };
+    }
+
+    function getCardStats(cid) {
+      const { startOfMonth, startOfWeek, start24h } = getTimeBoundaries();
+      const evs = state.events.filter(e => e.cardId === cid);
+      const rats = evs.filter(e => e.type === 'rating');
+      return {
+        totalScans: evs.length, scans24h: evs.filter(e => e.timestamp >= start24h).length,
+        weekRatings: rats.filter(e => e.timestamp >= startOfWeek).length, monthRatings: rats.filter(e => e.timestamp >= startOfMonth).length
+      };
+    }
+
+    function getSizeLabel(c) { return c.format === '4x4' ? '4×4 In' : c.format === '4x6' ? '4×6 In' : `${c.widthIn || 5}×${c.heightIn || 7} In`; }
+
+    function getCardUrl(serialId) {
+      const origin = window.location.origin;
+      const isLiveHttp = origin && origin.startsWith('http') && !origin.includes('googleusercontent') && !origin.includes('localhost');
+      const base = isLiveHttp ? (origin + window.location.pathname) : 'https://qrizo.in/';
+      const cleanBase = base.endsWith('/') ? base : base.replace(/\/[^\/]*$/, '/');
+      return `${cleanBase}?card=${encodeURIComponent(serialId)}`;
+    }
+
+    function generateQRHtml(text) {
+      if (typeof qrcode === 'undefined') return '<div>QR</div>';
+      const qr = qrcode(0, 'M'); qr.addData(text); qr.make();
+      return qr.createSvgTag(4, 0);
+    }
+
+    function renderCardHTML(card, interactive = false) {
+      const bz = card.bgZoom ?? 100, bx = card.bgPosX ?? 50, by = card.bgPosY ?? 50;
+      const bgStyle = card.customBg
+        ? `background-image:url('${card.customBg}');background-size:${bz === 100 ? 'cover' : bz + '%'};background-position:${bx}% ${by}%;background-repeat:no-repeat;`
+        : 'background:linear-gradient(180deg,#f8fafc 0%,#e2e8f0 100%);';
+      const qrSvg = generateQRHtml(getCardUrl(card.serialId));
+      const qx = card.qrX ?? 50, qy = card.qrY ?? 72, qPct = card.qrSizePct ?? 36;
+      const sx = card.starX ?? 50, sy = card.starY ?? 16, showStars = card.showStars !== false;
+      const starScale = (card.starSizePct ?? 100) / 100;
+
+      const starBlock = showStars ? `
+        <div ${interactive ? 'data-drag="stars"' : ''} style="left:${sx}%;top:${sy}%;transform:translate(-50%,-50%) scale(${starScale});color:#f59e0b;white-space:nowrap;" class="absolute z-10 text-sm tracking-widest leading-none font-bold select-none ${interactive ? 'cursor-move' : 'pointer-events-none'}">★★★★★</div>
+      ` : '';
+
+      return `
+        <div class="w-full h-full relative overflow-hidden" style="${bgStyle}">
+          ${starBlock}
+          <div ${interactive ? 'data-drag="qr"' : ''} style="left:${qx}%;top:${qy}%;width:${qPct}%;transform:translate(-50%,-50%);" class="absolute z-20 bg-white p-1.5 rounded-lg shadow border border-zinc-200 flex flex-col items-center ${interactive ? 'cursor-move ring-2 ring-emerald-500' : 'pointer-events-none'}">
+            <div class="w-full aspect-square flex items-center justify-center overflow-hidden [&>svg]:w-full [&>svg]:h-full">${qrSvg}</div>
+            <div class="text-[7px] font-mono font-bold text-zinc-600 mt-0.5 leading-none">${escapeHtml(card.serialId)}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderKPIs() {
+      const { startOfMonth, startOfWeek, start24h } = getTimeBoundaries();
+      const total = state.cards.length;
+      const c4x4 = state.cards.filter(c => c.format === '4x4').length;
+      const c4x6 = state.cards.filter(c => c.format === '4x6').length;
+      const cCust = state.cards.filter(c => c.format === 'custom').length;
+      const active = state.cards.filter(c => c.active).length;
+      const shops = [...new Set(state.cards.map(c => c.shopName))];
+      const ratings = state.events.filter(e => e.type === 'rating');
+      const weekR = ratings.filter(e => e.timestamp >= startOfWeek).length;
+      const monthR = ratings.filter(e => e.timestamp >= startOfMonth).length;
+      const avg = ratings.length ? (ratings.reduce((a, b) => a + (b.stars || 5), 0) / ratings.length).toFixed(1) : '0.0';
+
+      document.getElementById('kpiTotalCards').textContent = total;
+      document.getElementById('kpiFormatSplit').textContent = `${c4x4} (4×4) • ${c4x6} (4×6) • ${cCust} Custom`;
+      document.getElementById('kpiActiveCards').textContent = active;
+      document.getElementById('kpiPausedSplit').textContent = `${total - active} paused • ${shops.length} shops`;
+      document.getElementById('kpiTotalScans').textContent = state.events.length;
+      document.getElementById('kpiScans24h').textContent = `${state.events.filter(e => e.timestamp >= start24h).length} scans in last 24h`;
+      document.getElementById('kpiWeekRatings').textContent = weekR;
+      document.getElementById('kpiMonthRatings').textContent = monthR;
+      document.getElementById('kpiAvgRating').textContent = `Avg ${avg} ★ across ${shops.length} shops`;
+      document.getElementById('sidebarActiveCount').textContent = active;
+      document.getElementById('sidebarWeekRatings').textContent = weekR;
+      document.getElementById('sidebarMonthRatings').textContent = monthR;
+
+      const sel = document.getElementById('filterShop');
+      const prev = sel.value;
+      sel.innerHTML = '<option value="all">All Shops</option>' + shops.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+      if (shops.includes(prev)) sel.value = prev;
+    }
+
+    function renderInventory() {
+      renderKPIs();
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const fSize = document.getElementById('filterSize').value;
+      const fStatus = document.getElementById('filterStatus').value;
+      const fShop = document.getElementById('filterShop').value;
+      const sortBy = document.getElementById('sortBy').value;
+
+      let list = state.cards.filter(c => {
+        if (fSize !== 'all' && c.format !== fSize) return false;
+        if (fStatus === 'active' && !c.active) return false;
+        if (fStatus === 'paused' && c.active) return false;
+        if (fShop !== 'all' && c.shopName !== fShop) return false;
+        if (q && !`${c.serialId} ${c.title} ${c.shopName}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      list.sort((a, b) => {
+        if (sortBy === 'id_asc') return a.serialId.localeCompare(b.serialId);
+        if (sortBy === 'scans') return getCardStats(b.id).totalScans - getCardStats(a.id).totalScans;
+        if (sortBy === 'ratings_week') return getCardStats(b.id).weekRatings - getCardStats(a.id).weekRatings;
+        if (sortBy === 'ratings_month') return getCardStats(b.id).monthRatings - getCardStats(a.id).monthRatings;
+        return b.createdAt - a.createdAt;
+      });
+
+      const container = document.getElementById('cardsContainer');
+      const gridClass = viewMode === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4' : 'space-y-3';
+      container.innerHTML = `<div class="${gridClass}">` + list.map(c => {
+        const st = getCardStats(c.id);
+        const w = c.format === '4x4' ? 4 : c.format === '4x6' ? 4 : (c.widthIn || 5);
+        const h = c.format === '4x4' ? 4 : c.format === '4x6' ? 6 : (c.heightIn || 7);
+        const sc = Math.min(115 / w, 125 / h);
+        return `
+          <div class="panel rounded-xl p-4 flex flex-col justify-between gap-4">
+            <div class="flex gap-3.5">
+              <div style="width:${Math.round(w*sc)}px;height:${Math.round(h*sc)}px" class="rounded-lg overflow-hidden shrink-0 border border-zinc-800 bg-white">
+                ${renderCardHTML(c, false)}
+              </div>
+              <div class="min-w-0 flex-1 space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-mono text-xs font-semibold text-zinc-200">${escapeHtml(c.serialId)}</span>
+                  <button onclick="toggleCardStatus('${c.id}')" class="px-2 py-0.5 rounded text-[10px] font-medium border ${c.active ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' : 'bg-zinc-900 border-zinc-800 text-zinc-500'}">
+                    ${c.active ? 'Active' : 'Paused'}
+                  </button>
+                </div>
+                <div class="text-sm font-semibold text-white truncate">${escapeHtml(c.shopName)}</div>
+                <div class="text-xs text-zinc-400 truncate">${escapeHtml(c.title)} • ${getSizeLabel(c)}</div>
+                <div class="grid grid-cols-3 gap-1.5 pt-1 text-center">
+                  <div class="subpanel rounded-md py-1"><div class="text-xs font-semibold text-white">${st.totalScans}</div><div class="text-[9px] text-zinc-500">Scans</div></div>
+                  <div class="subpanel rounded-md py-1"><div class="text-xs font-semibold text-amber-400">${st.weekRatings}</div><div class="text-[9px] text-zinc-500">Week ★</div></div>
+                  <div class="subpanel rounded-md py-1"><div class="text-xs font-semibold text-emerald-400">${st.monthRatings}</div><div class="text-[9px] text-zinc-500">Month ★</div></div>
+                </div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 pt-3 border-t border-zinc-800/80">
+              <button onclick="openScanModal('${c.id}')" class="flex-1 py-1.5 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-200 text-xs font-medium">Scan &amp; Rate</button>
+              <button onclick="editCard('${c.id}')" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 text-xs">Edit</button>
+              <button onclick="downloadCardPNG('${c.id}')" title="Save PNG / PDF" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 text-xs flex items-center gap-1"><i data-lucide="download" class="w-3.5 h-3.5"></i><span>PNG/PDF</span></button>
+              <button onclick="deleteCard('${c.id}')" title="Delete" class="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-500 hover:text-red-400"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+            </div>
+          </div>
+        `;
+      }).join('') + `</div>`;
+      lucide.createIcons();
+    }
+
+    // === MODAL CREATE / EDIT / BULK FLOW ===
+    function openCreateModal(mode = 'single', format = '4x6') {
+      document.getElementById('editCardId').value = '';
+      document.getElementById('modalTitle').textContent = 'Create Dynamic QR Card';
+      document.getElementById('inputShopName').value = '';
+      document.getElementById('inputSerialId').value = '';
+      document.getElementById('inputCardTitle').value = '';
+      document.getElementById('inputActiveStatus').checked = true;
+      document.getElementById('inputShowStars').checked = true;
+      modalCustomBg = null;
+      modalQrX = 50; modalQrY = 72; modalQrSizePct = 36;
+      modalStarX = 50; modalStarY = 16; modalStarSizePct = 100;
+      modalBgZoom = 100; modalBgPosX = 50; modalBgPosY = 50;
+      document.getElementById('inputQrSize').value = 36;
+      document.getElementById('qrSizeValLabel').textContent = '36%';
+      document.getElementById('inputStarSize').value = 100;
+      document.getElementById('starSizeValLabel').textContent = '100%';
+      document.getElementById('inputBgZoom').value = 100;
+      document.getElementById('inputBgPosX').value = 50;
+      document.getElementById('inputBgPosY').value = 50;
+      document.getElementById('bgZoomValLabel').textContent = '100%';
+      modalLinks = [
+        { name: 'Google Reviews', url: 'https://g.page/r/your-business/review', enabled: true },
+        { name: 'Instagram', url: 'https://instagram.com/yourbusiness', enabled: true },
+        { name: 'WhatsApp', url: 'https://wa.me/919800000000', enabled: true }
+      ];
+      setModalMode(mode);
+      selectModalFormat(format);
+      renderPlatformRows();
+      renderModalGalleryPicker();
+      updateModalPreview();
+      const m = document.getElementById('cardModal'); m.classList.remove('hidden'); m.classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function editCard(id) {
+      const c = state.cards.find(x => x.id === id);
+      if (!c) return;
+      document.getElementById('editCardId').value = c.id;
+      document.getElementById('modalTitle').textContent = 'Edit Card — ' + c.serialId;
+      document.getElementById('inputShopName').value = c.shopName === 'My Shop' ? '' : c.shopName;
+      document.getElementById('inputSerialId').value = c.serialId;
+      document.getElementById('inputCardTitle').value = c.title || '';
+      document.getElementById('inputActiveStatus').checked = c.active;
+      document.getElementById('inputShowStars').checked = c.showStars !== false;
+      document.getElementById('inputCustomW').value = c.widthIn || 5;
+      document.getElementById('inputCustomH').value = c.heightIn || 7;
+      modalCustomBg = c.customBg || null;
+      modalQrX = c.qrX ?? 50; modalQrY = c.qrY ?? 72; modalQrSizePct = c.qrSizePct ?? 36;
+      modalStarX = c.starX ?? 50; modalStarY = c.starY ?? 16; modalStarSizePct = c.starSizePct ?? 100;
+      modalBgZoom = c.bgZoom ?? 100; modalBgPosX = c.bgPosX ?? 50; modalBgPosY = c.bgPosY ?? 50;
+      document.getElementById('inputQrSize').value = modalQrSizePct;
+      document.getElementById('qrSizeValLabel').textContent = modalQrSizePct + '%';
+      document.getElementById('inputStarSize').value = modalStarSizePct;
+      document.getElementById('starSizeValLabel').textContent = modalStarSizePct + '%';
+      document.getElementById('inputBgZoom').value = modalBgZoom;
+      document.getElementById('inputBgPosX').value = modalBgPosX;
+      document.getElementById('inputBgPosY').value = modalBgPosY;
+      document.getElementById('bgZoomValLabel').textContent = modalBgZoom + '%';
+      modalLinks = JSON.parse(JSON.stringify(c.links || []));
+      setModalMode('single');
+      selectModalFormat(c.format || '4x6');
+      renderPlatformRows();
+      renderModalGalleryPicker();
+      updateModalPreview();
+      const m = document.getElementById('cardModal'); m.classList.remove('hidden'); m.classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function closeCardModal() { const m = document.getElementById('cardModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+
+    function setModalMode(mode) {
+      modalMode = mode;
+      const isBulk = mode === 'bulk';
+      document.getElementById('bulkCountWrap').classList.toggle('hidden', !isBulk);
+      document.getElementById('modeSingleBtn').className = 'px-2.5 py-1 rounded-md font-medium transition ' + (!isBulk ? 'bg-zinc-800 text-white' : 'text-zinc-400');
+      document.getElementById('modeBulkBtn').className = 'px-2.5 py-1 rounded-md font-medium transition ' + (isBulk ? 'bg-zinc-800 text-white' : 'text-zinc-400');
+      document.getElementById('modalSubmitBtn').textContent = document.getElementById('editCardId').value
+        ? 'Save Changes'
+        : (isBulk ? 'Generate Bulk QR Cards' : 'Create Unique QR Card');
+    }
+
+    function selectModalFormat(fmt) {
+      modalFormat = fmt;
+      document.getElementById('fmtBtn4x4').className = 'p-2.5 rounded-xl border text-left transition ' + (fmt === '4x4' ? 'bg-zinc-800 border-zinc-500' : 'subpanel');
+      document.getElementById('fmtBtn4x6').className = 'p-2.5 rounded-xl border text-left transition ' + (fmt === '4x6' ? 'bg-zinc-800 border-zinc-500' : 'subpanel');
+      document.getElementById('fmtBtnCustom').className = 'p-2.5 rounded-xl border text-left transition ' + (fmt === 'custom' ? 'bg-amber-500/10 border-amber-400' : 'subpanel');
+      const wrap = document.getElementById('customSizeInputs');
+      if (fmt === 'custom') { wrap.classList.remove('hidden'); wrap.classList.add('grid'); }
+      else { wrap.classList.add('hidden'); wrap.classList.remove('grid'); }
+      updateModalPreview();
+    }
+
+    function compressImageFile(file, maxDim = 1600) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          const img = new Image();
+          img.onload = function() {
+            let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) {
+              const s = Math.min(maxDim / w, maxDim / h);
+              w = Math.round(w * s); h = Math.round(h * s);
+            }
+            const c = document.createElement('canvas'); c.width = w; c.height = h;
+            const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0, w, h);
+            resolve(c.toDataURL('image/jpeg', 0.88));
+          };
+          img.onerror = () => resolve(e.target.result);
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleModalDesignUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const dataUrl = await compressImageFile(file);
+      state.galleryDesigns.unshift({ id: 'g_' + Date.now(), name: file.name, dataUrl });
+      modalCustomBg = dataUrl;
+      saveState();
+      renderModalGalleryPicker();
+      updateModalPreview();
+      renderGallery();
+      showToast('Custom design saved & applied');
+      event.target.value = '';
+    }
+
+    function clearModalDesign() { modalCustomBg = null; renderModalGalleryPicker(); updateModalPreview(); }
+
+    function renderModalGalleryPicker() {
+      const el = document.getElementById('modalGalleryPicker');
+      if (!state.galleryDesigns.length) { el.innerHTML = '<span class="text-[11px] text-zinc-500">No saved gallery designs yet.</span>'; return; }
+      el.innerHTML = state.galleryDesigns.map(g => `
+        <button type="button" onclick="pickModalDesign('${g.id}')" class="w-11 h-11 rounded-lg overflow-hidden border-2 shrink-0 ${modalCustomBg === g.dataUrl ? 'border-emerald-400' : 'border-zinc-800'}">
+          <img src="${g.dataUrl}" class="w-full h-full object-cover" />
+        </button>
+      `).join('');
+    }
+
+    function pickModalDesign(id) {
+      const g = state.galleryDesigns.find(x => x.id === id);
+      if (!g) return;
+      modalCustomBg = g.dataUrl; renderModalGalleryPicker(); updateModalPreview();
+    }
+
+    function onQrSizeChange(val) {
+      modalQrSizePct = parseInt(val, 10) || 36;
+      document.getElementById('qrSizeValLabel').textContent = modalQrSizePct + '%';
+      updateModalPreview();
+    }
+
+    function onStarSizeChange(val) {
+      modalStarSizePct = parseInt(val, 10) || 100;
+      document.getElementById('starSizeValLabel').textContent = modalStarSizePct + '%';
+      updateModalPreview();
+    }
+
+    function onBgTransformChange() {
+      modalBgZoom = parseInt(document.getElementById('inputBgZoom').value, 10) || 100;
+      modalBgPosX = parseInt(document.getElementById('inputBgPosX').value, 10);
+      modalBgPosY = parseInt(document.getElementById('inputBgPosY').value, 10);
+      document.getElementById('bgZoomValLabel').textContent = modalBgZoom + '%';
+      updateModalPreview();
+    }
+
+    function resetModalPositions() {
+      modalQrX = 50; modalQrY = 72; modalQrSizePct = 36; modalStarX = 50; modalStarY = 16; modalStarSizePct = 100;
+      modalBgZoom = 100; modalBgPosX = 50; modalBgPosY = 50;
+      document.getElementById('inputQrSize').value = 36; document.getElementById('qrSizeValLabel').textContent = '36%';
+      document.getElementById('inputStarSize').value = 100; document.getElementById('starSizeValLabel').textContent = '100%';
+      document.getElementById('inputBgZoom').value = 100; document.getElementById('inputBgPosX').value = 50; document.getElementById('inputBgPosY').value = 50;
+      document.getElementById('bgZoomValLabel').textContent = '100%';
+      updateModalPreview();
+    }
+
+    function updateModalPreview() {
+      const serial = document.getElementById('inputSerialId').value.trim() || 'rev_preview';
+      let w = 4, h = 6;
+      if (modalFormat === '4x4') { w = 4; h = 4; }
+      else if (modalFormat === 'custom') {
+        w = Math.max(1.5, parseFloat(document.getElementById('inputCustomW').value) || 5);
+        h = Math.max(1.5, parseFloat(document.getElementById('inputCustomH').value) || 7);
+      }
+      const scale = Math.min(200 / w, 210 / h);
+      const box = document.getElementById('modalArtworkPreview');
+      box.style.width = `${Math.round(w * scale)}px`;
+      box.style.height = `${Math.round(h * scale)}px`;
+      box.innerHTML = renderCardHTML({
+        serialId: serial, customBg: modalCustomBg,
+        qrX: modalQrX, qrY: modalQrY, qrSizePct: modalQrSizePct,
+        starX: modalStarX, starY: modalStarY, starSizePct: modalStarSizePct, showStars: document.getElementById('inputShowStars').checked,
+        bgZoom: modalBgZoom, bgPosX: modalBgPosX, bgPosY: modalBgPosY
+      }, true);
+
+      document.getElementById('bgPhotoControls').classList.toggle('hidden', !modalCustomBg);
+      document.getElementById('modalPreviewDimLabel').textContent = `${w} × ${h} In (${Math.round(w*300)} × ${Math.round(h*300)} px)`;
+
+      box.querySelectorAll('[data-drag]').forEach(el => {
+        el.onpointerdown = function(ev) {
+          ev.preventDefault();
+          el.setPointerCapture(ev.pointerId);
+          const kind = el.dataset.drag;
+          const rect = box.getBoundingClientRect();
+          const onMove = (mv) => {
+            const xp = Math.round(Math.min(88, Math.max(12, ((mv.clientX - rect.left) / rect.width) * 100)));
+            const yp = Math.round(Math.min(88, Math.max(12, ((mv.clientY - rect.top) / rect.height) * 100)));
+            if (kind === 'qr') { modalQrX = xp; modalQrY = yp; } else { modalStarX = xp; modalStarY = yp; }
+            el.style.left = xp + '%'; el.style.top = yp + '%';
+          };
+          const onUp = () => { el.removeEventListener('pointermove', onMove); el.removeEventListener('pointerup', onUp); };
+          el.addEventListener('pointermove', onMove); el.addEventListener('pointerup', onUp);
+        };
+      });
+    }
+
+    function renderPlatformRows() {
+      document.getElementById('platformRows').innerHTML = modalLinks.map((l, idx) => `
+        <div class="flex flex-col sm:flex-row gap-2">
+          <div class="flex items-center gap-2">
+            <input type="checkbox" ${l.enabled ? 'checked' : ''} onchange="modalLinks[${idx}].enabled=this.checked" class="accent-emerald-500" />
+            <input type="text" value="${escapeHtml(l.name)}" oninput="modalLinks[${idx}].name=this.value" class="bg-zinc-900 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-white w-28 outline-none" />
+          </div>
+          <input type="url" value="${escapeHtml(l.url)}" oninput="modalLinks[${idx}].url=this.value" class="flex-1 bg-zinc-900 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-300 outline-none" />
+          <button type="button" onclick="modalLinks.splice(${idx},1);renderPlatformRows()" class="text-zinc-500 hover:text-red-400 px-1.5"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+        </div>
+      `).join('');
+      lucide.createIcons();
+    }
+
+    function addPlatformRow() { modalLinks.push({ name: 'Custom Link', url: 'https://', enabled: true }); renderPlatformRows(); }
+
+    function saveCardForm(e) {
+      e.preventDefault();
+      const editId = document.getElementById('editCardId').value;
+      const shopName = document.getElementById('inputShopName').value.trim() || 'My Shop';
+      const title = document.getElementById('inputCardTitle').value.trim() || 'Counter Stand';
+      const active = document.getElementById('inputActiveStatus').checked;
+      const showStars = document.getElementById('inputShowStars').checked;
+      const widthIn = modalFormat === '4x4' ? 4 : modalFormat === '4x6' ? 4 : Math.max(1.5, parseFloat(document.getElementById('inputCustomW').value) || 5);
+      const heightIn = modalFormat === '4x4' ? 4 : modalFormat === '4x6' ? 6 : Math.max(1.5, parseFloat(document.getElementById('inputCustomH').value) || 7);
+
+      const common = {
+        shopName, title, format: modalFormat, widthIn, heightIn, active, showStars,
+        customBg: modalCustomBg, qrX: modalQrX, qrY: modalQrY, qrSizePct: modalQrSizePct,
+        starX: modalStarX, starY: modalStarY, starSizePct: modalStarSizePct, bgZoom: modalBgZoom, bgPosX: modalBgPosX, bgPosY: modalBgPosY
+      };
+
+      if (editId) {
+        const idx = state.cards.findIndex(c => c.id === editId);
+        if (idx !== -1) state.cards[idx] = { ...state.cards[idx], ...common, serialId: document.getElementById('inputSerialId').value.trim() || state.cards[idx].serialId, links: modalLinks };
+        showToast('Card updated!');
+      } else if (modalMode === 'bulk') {
+        const cnt = Math.min(100, Math.max(2, parseInt(document.getElementById('bulkCount').value, 10) || 10));
+        const base = state.cards.length + 1001;
+        for (let i = 0; i < cnt; i++) {
+          state.cards.unshift({ id: 'c_' + Date.now() + '_' + i, serialId: `rev_${base + i}`, ...common, title: `${title} #${i + 1}`, createdAt: Date.now() - i, links: JSON.parse(JSON.stringify(modalLinks)) });
+        }
+        showToast(`${cnt} cards generated!`);
+      } else {
+        const serial = document.getElementById('inputSerialId').value.trim() || `rev_${1001 + state.cards.length}`;
+        state.cards.unshift({ id: 'c_' + Date.now(), serialId: serial, ...common, createdAt: Date.now(), links: JSON.parse(JSON.stringify(modalLinks)) });
+        showToast(`Card ${serial} created!`);
+      }
+      saveState(); closeCardModal(); renderAll();
+    }
+
+    function renderFormats() {
+      const grid = document.getElementById('printReadyCardsGrid');
+      if (grid) {
+        grid.innerHTML = state.cards.map(c => {
+          const w = c.format === '4x4' ? 4 : c.format === '4x6' ? 4 : (c.widthIn || 5);
+          const h = c.format === '4x4' ? 4 : c.format === '4x6' ? 6 : (c.heightIn || 7);
+          const sc = Math.min(115 / w, 130 / h);
+          return `
+            <div class="subpanel rounded-xl p-3 flex items-center gap-3">
+              <div style="width:${Math.round(w*sc)}px;height:${Math.round(h*sc)}px" class="rounded-lg overflow-hidden shrink-0 border border-zinc-800 bg-white">${renderCardHTML(c, false)}</div>
+              <div class="min-w-0 flex-1 space-y-1.5">
+                <div class="font-mono text-xs font-semibold text-white">${escapeHtml(c.serialId)}</div>
+                <div class="text-xs text-zinc-400 truncate">${escapeHtml(c.shopName)}</div>
+                <div class="text-[11px] text-zinc-500">${getSizeLabel(c)}</div>
+                <div class="flex gap-1.5 pt-1">
+                  <button onclick="downloadCardPNG('${c.id}')" class="px-2.5 py-1 rounded bg-white text-zinc-950 text-[11px] font-semibold">PNG</button>
+                  <button onclick="downloadCardPDF('${c.id}')" class="px-2.5 py-1 rounded bg-emerald-500 text-zinc-950 text-[11px] font-semibold">PDF</button>
+                  <button onclick="editCard('${c.id}')" class="px-2 py-1 rounded bg-zinc-800 text-zinc-200 text-[11px]">Edit</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+      updateStudioCustomLabel();
+      const a4Sel = document.getElementById('a4CardSelect');
+      if (a4Sel) {
+        const prev = a4Sel.value;
+        a4Sel.innerHTML = state.cards.map(c => `<option value="${c.id}">${escapeHtml(c.serialId)} — ${escapeHtml(c.shopName)} (${getSizeLabel(c)})</option>`).join('');
+        if (state.cards.some(c => c.id === prev)) a4Sel.value = prev;
+        renderA4Preview();
+      }
+    }
+
+    function updateStudioCustomLabel() {
+      const w = Math.max(1.5, parseFloat(document.getElementById('studioCustomW')?.value) || 5);
+      const h = Math.max(1.5, parseFloat(document.getElementById('studioCustomH')?.value) || 7);
+      const el = document.getElementById('studioCustomPx');
+      if (el) el.textContent = `${Math.round(w*300)} × ${Math.round(h*300)} px`;
+    }
+
+    function openCreateWithStudioCustom() {
+      const w = Math.max(1.5, parseFloat(document.getElementById('studioCustomW').value) || 5);
+      const h = Math.max(1.5, parseFloat(document.getElementById('studioCustomH').value) || 7);
+      openCreateModal('single', 'custom');
+      document.getElementById('inputCustomW').value = w;
+      document.getElementById('inputCustomH').value = h;
+      updateModalPreview();
+    }
+
+    function setShopPeriod(p) { shopPeriod = p; renderShops(); }
+
+    function renderShops() {
+      document.querySelectorAll('.period-btn').forEach(btn => {
+        const active = btn.dataset.period === shopPeriod;
+        btn.className = 'period-btn px-3 py-1 rounded-md text-xs font-medium transition ' + (active ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white');
+      });
+      const { startOfMonth, startOfWeek } = getTimeBoundaries();
+      const map = {};
+      state.cards.forEach(c => {
+        if (!map[c.shopName]) map[c.shopName] = { shopName: c.shopName, total: 0, active: 0 };
+        map[c.shopName].total++; if (c.active) map[c.shopName].active++;
+      });
+      document.getElementById('shopsGrid').innerHTML = Object.values(map).map(s => {
+        const evs = state.events.filter(e => e.shopName === s.shopName);
+        const fEvs = evs.filter(e => shopPeriod === 'week' ? e.timestamp >= startOfWeek : shopPeriod === 'month' ? e.timestamp >= startOfMonth : true);
+        const allR = evs.filter(e => e.type === 'rating');
+        const avg = allR.length ? (allR.reduce((a, b) => a + (b.stars || 5), 0) / allR.length).toFixed(1) : '0.0';
+        return `
+          <div class="panel rounded-xl p-4 space-y-3">
+            <div class="flex justify-between items-start">
+              <div><h3 class="text-sm font-semibold text-white">${escapeHtml(s.shopName)}</h3><div class="text-xs text-zinc-400 mt-0.5">${s.active} Active / ${s.total} Total Cards</div></div>
+              <span class="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-amber-400 text-xs font-semibold">${avg} ★</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-center">
+              <div class="subpanel rounded-lg p-2"><div class="text-base font-semibold text-white">${fEvs.length}</div><div class="text-[10px] text-zinc-500">Scans</div></div>
+              <div class="subpanel rounded-lg p-2"><div class="text-base font-semibold text-amber-400">${allR.filter(e=>e.timestamp>=startOfWeek).length}</div><div class="text-[10px] text-zinc-500">Week ★</div></div>
+              <div class="subpanel rounded-lg p-2"><div class="text-base font-semibold text-emerald-400">${allR.filter(e=>e.timestamp>=startOfMonth).length}</div><div class="text-[10px] text-zinc-500">Month ★</div></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function toggleUserCreateAccess(uid) {
+      const u = state.users.find(x => x.id === uid);
+      if (!u || u.role === 'admin') return;
+      u.canCreateCards = !u.canCreateCards; saveState(); renderUsersAccessList();
+    }
+
+    function renderUsersAccessList() {
+      const wrap = document.getElementById('usersAccessList'), panel = document.getElementById('adminAccessPanel'), me = getCurrentUser();
+      if (!wrap || !panel) return;
+      if (!me || me.role !== 'admin') { panel.classList.add('hidden'); return; }
+      panel.classList.remove('hidden');
+      wrap.innerHTML = state.users.filter(u => u.role !== 'admin').map(u => `
+        <div class="subpanel rounded-lg p-3 flex items-center justify-between gap-2">
+          <div><div class="text-xs font-semibold text-white">${escapeHtml(u.name)}</div><div class="text-[11px] text-zinc-500">${escapeHtml(u.shopName)}</div></div>
+          <button onclick="toggleUserCreateAccess('${u.id}')" class="px-3 py-1 rounded-md text-xs font-medium border ${u.canCreateCards ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' : 'bg-zinc-900 border-zinc-800 text-zinc-400'}">
+            ${u.canCreateCards ? 'Card Create Allowed' : 'View Only'}
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function renderShopkeeperDashboard() {
+      const me = getCurrentUser(), sel = document.getElementById('shopkeeperSelect'), selWrap = document.getElementById('shopkeeperSelectorWrap');
+      const shops = [...new Set(state.cards.map(c => c.shopName))];
+      let currentShop = '';
+      if (me && me.role === 'shopkeeper') { selWrap.classList.add('hidden'); currentShop = me.shopName; }
+      else {
+        selWrap.classList.remove('hidden');
+        const prev = sel.value;
+        sel.innerHTML = shops.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+        if (shops.includes(prev)) sel.value = prev;
+        currentShop = sel.value || shops[0] || '';
+      }
+      document.getElementById('skShopTitle').textContent = currentShop || 'My Shop';
+      if (!currentShop) return;
+
+      const { startOfMonth, startOfWeek, start24h } = getTimeBoundaries();
+      const myCards = state.cards.filter(c => c.shopName === currentShop);
+      const evs = state.events.filter(e => e.shopName === currentShop).sort((a, b) => b.timestamp - a.timestamp);
+      const rats = evs.filter(e => e.type === 'rating');
+      const avg = rats.length ? (rats.reduce((a, b) => a + (b.stars || 5), 0) / rats.length).toFixed(1) : '0.0';
+
+      document.getElementById('shopkeeperKpis').innerHTML = `
+        <div class="panel rounded-xl p-4"><div class="text-xs text-zinc-400">Active Cards</div><div class="text-2xl font-semibold text-emerald-400 mt-1">${myCards.filter(c=>c.active).length} <span class="text-xs text-zinc-500">/ ${myCards.length}</span></div></div>
+        <div class="panel rounded-xl p-4"><div class="text-xs text-zinc-400">Total Scans (24h)</div><div class="text-2xl font-semibold text-white mt-1">${evs.length} <span class="text-xs text-zinc-500">(${evs.filter(e=>e.timestamp>=start24h).length} today)</span></div></div>
+        <div class="panel rounded-xl p-4"><div class="text-xs text-zinc-400">This Week Ratings</div><div class="text-2xl font-semibold text-amber-400 mt-1">${rats.filter(e=>e.timestamp>=startOfWeek).length} ★</div></div>
+        <div class="panel rounded-xl p-4"><div class="text-xs text-zinc-400">This Month Ratings</div><div class="text-2xl font-semibold text-white mt-1">${rats.filter(e=>e.timestamp>=startOfMonth).length} <span class="text-xs text-amber-400">(${avg} ★)</span></div></div>
+      `;
+
+      document.getElementById('shopkeeperReviewsList').innerHTML = rats.map(r => `
+        <div class="subpanel rounded-lg p-3 space-y-1">
+          <div class="flex justify-between text-xs"><span class="text-amber-400 font-semibold">${'★'.repeat(r.stars || 5)}</span><span class="text-zinc-500">${new Date(r.timestamp).toLocaleString('en-IN', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' })}</span></div>
+          <div class="text-xs text-zinc-300">${escapeHtml(r.note || 'Customer submitted a star rating')}</div>
+        </div>
+      `).join('') || '<div class="text-xs text-zinc-500">No ratings recorded yet.</div>';
+    }
+
+    async function handleGalleryUpload(event) {
+      const file = event.target.files[0]; if (!file) return;
+      const dataUrl = await compressImageFile(file);
+      state.galleryDesigns.unshift({ id: 'g_' + Date.now(), name: file.name, dataUrl });
+      saveState(); renderGallery(); renderModalGalleryPicker(); showToast('Saved to Gallery');
+      event.target.value = '';
+    }
+
+    function renderGallery() {
+      const grid = document.getElementById('galleryGrid');
+      if (!state.galleryDesigns.length) { grid.innerHTML = '<div class="col-span-full panel rounded-xl p-10 text-center text-xs text-zinc-500">No custom designs uploaded yet.</div>'; return; }
+      grid.innerHTML = state.galleryDesigns.map(g => `
+        <div class="panel rounded-xl overflow-hidden">
+          <div class="aspect-square bg-zinc-950"><img src="${g.dataUrl}" class="w-full h-full object-cover" /></div>
+          <div class="p-3 flex items-center justify-between gap-2">
+            <span class="text-xs text-zinc-300 truncate">${escapeHtml(g.name)}</span>
+            <button onclick="useGalleryDesign('${g.id}')" class="px-2.5 py-1 rounded bg-white text-zinc-950 text-[11px] font-semibold">Use</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function useGalleryDesign(gid) {
+      const g = state.galleryDesigns.find(x => x.id === gid);
+      if (!g) return;
+      openCreateModal('single', '4x6');
+      modalCustomBg = g.dataUrl;
+      renderModalGalleryPicker();
+      updateModalPreview();
+    }
+
+    function renderActivity() {
+      const sorted = [...state.events].sort((a, b) => b.timestamp - a.timestamp);
+      document.getElementById('activityTableBody').innerHTML = sorted.map(e => `
+        <tr class="hover:bg-zinc-900/50">
+          <td class="py-3 px-4 text-zinc-400 whitespace-nowrap">${new Date(e.timestamp).toLocaleString('en-IN', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' })}</td>
+          <td class="py-3 px-4 font-mono text-zinc-200">${escapeHtml(e.serialId)}</td>
+          <td class="py-3 px-4 text-white">${escapeHtml(e.shopName)}</td>
+          <td class="py-3 px-4 text-zinc-400">${escapeHtml(e.sizeLabel || '4×6')}</td>
+          <td class="py-3 px-4">${e.type === 'rating' ? `<span class="text-amber-400 font-semibold">${e.stars} ★ Rating</span>` : `<span class="text-zinc-300">Link → ${escapeHtml(e.destination)}</span>`}</td>
+          <td class="py-3 px-4 text-zinc-400">${escapeHtml(e.note || '—')}</td>
+        </tr>
+      `).join('');
+    }
+
+    function openScanModal(cid) {
+      const c = state.cards.find(x => x.id === cid); if (!c) return;
+      document.getElementById('scanModalBody').innerHTML = !c.active
+        ? `<div class="py-6 text-xs text-zinc-400">Card ${escapeHtml(c.serialId)} is paused.</div>`
+        : `
+          <div><div class="text-[11px] font-mono text-zinc-400">${escapeHtml(c.serialId)}</div><h3 class="text-lg font-semibold text-white mt-0.5">${escapeHtml(c.shopName)}</h3></div>
+          <div class="subpanel rounded-xl p-4 space-y-3">
+            <div class="text-xs text-zinc-300">Tap Stars to Rate</div>
+            <div class="flex justify-center gap-2 text-2xl text-amber-400">${[1,2,3,4,5].map(s => `<button onclick="recordRating('${c.id}', ${s})" class="hover:scale-125 transition">★</button>`).join('')}</div>
+            <input id="customerNoteInput" type="text" placeholder="Optional feedback..." class="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white outline-none" />
+          </div>
+          <div class="space-y-2">${c.links.filter(l => l.enabled).map(l => `<button onclick="recordLinkScan('${c.id}', '${escapeHtml(l.name)}', '${escapeHtml(l.url)}')" class="w-full py-2 px-3 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-white flex justify-between"><span>${escapeHtml(l.name)}</span><span>→</span></button>`).join('')}</div>
+        `;
+      const m = document.getElementById('scanModal'); m.classList.remove('hidden'); m.classList.add('flex');
+    }
+    function closeScanModal() { const m = document.getElementById('scanModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+
+    function recordRating(cid, stars) {
+      const c = state.cards.find(x => x.id === cid); if (!c) return;
+      const note = document.getElementById('customerNoteInput')?.value.trim() || '';
+      state.events.unshift({ id: 'e_' + Date.now(), cardId: c.id, serialId: c.serialId, shopName: c.shopName, sizeLabel: getSizeLabel(c), type: 'rating', stars, destination: 'Google Reviews', note, timestamp: Date.now() });
+      saveState(); closeScanModal(); renderAll(); showToast(`${stars}★ rating saved`);
+    }
+
+    function recordLinkScan(cid, dest, url) {
+      const c = state.cards.find(x => x.id === cid); if (!c) return;
+      state.events.unshift({ id: 'e_' + Date.now(), cardId: c.id, serialId: c.serialId, shopName: c.shopName, sizeLabel: getSizeLabel(c), type: 'scan', stars: null, destination: dest, note: '', timestamp: Date.now() });
+      saveState(); closeScanModal(); renderAll(); showToast(`Opening ${dest}...`);
+      if (url && url.startsWith('http')) { window.open(url, '_blank', 'noopener'); }
+    }
+
+    function openPublicScanView(serialParam) {
+      const auth = document.getElementById('authScreen');
+      if (auth) auth.classList.add('hidden');
+      const pub = document.getElementById('publicScanScreen');
+      const body = document.getElementById('publicScanBody');
+      pub.classList.remove('hidden'); pub.classList.add('flex');
+
+      const c = state.cards.find(x => x.serialId.toLowerCase() === serialParam.toLowerCase());
+      if (!c) {
+        body.innerHTML = `
+          <div class="text-sm font-semibold text-white">Card Not Found (${escapeHtml(serialParam)})</div>
+          <p class="text-xs text-zinc-400">Yeh card is browser mein save nahi hai. Live multi-phone scan ke liye Firebase connect karein.</p>
+          <button onclick="window.location.href=window.location.pathname" class="w-full py-2 rounded-xl bg-white text-zinc-950 text-xs font-semibold">Open Portal</button>
+        `;
+        return;
+      }
+      if (!c.active) {
+        body.innerHTML = `<div class="text-sm font-semibold text-white">${escapeHtml(c.shopName)}</div><p class="text-xs text-zinc-400">This QR card (${escapeHtml(c.serialId)}) is currently paused.</p>`;
+        return;
+      }
+      body.innerHTML = `
+        <div class="space-y-1">
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[10px] font-semibold">Qrizo Verified</div>
+          <h2 class="text-xl font-bold text-white">${escapeHtml(c.shopName)}</h2>
+          <div class="text-[11px] font-mono text-zinc-500">${escapeHtml(c.serialId)}</div>
+        </div>
+        <div class="subpanel rounded-xl p-4 space-y-3">
+          <div class="text-xs text-zinc-300 font-medium">Rate Your Experience</div>
+          <div class="flex justify-center gap-2 text-3xl text-amber-400">
+            ${[1,2,3,4,5].map(s => `<button type="button" onclick="submitPublicRating('${c.id}', ${s})" class="hover:scale-125 transition">★</button>`).join('')}
+          </div>
+          <input id="pubNoteInput" type="text" placeholder="Optional feedback..." class="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white outline-none" />
+        </div>
+        <div class="space-y-2.5">
+          ${c.links.filter(l => l.enabled).map(l => `
+            <button type="button" onclick="openPublicDest('${c.id}', '${escapeHtml(l.name)}', '${escapeHtml(l.url)}')" class="w-full py-3 px-4 rounded-xl bg-white hover:bg-zinc-200 text-zinc-950 text-sm font-semibold flex items-center justify-between transition">
+              <span>${escapeHtml(l.name)}</span>
+              <span>→</span>
+            </button>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function submitPublicRating(cid, stars) {
+      const c = state.cards.find(x => x.id === cid); if (!c) return;
+      const note = document.getElementById('pubNoteInput')?.value.trim() || '';
+      state.events.unshift({ id: 'e_' + Date.now(), cardId: c.id, serialId: c.serialId, shopName: c.shopName, sizeLabel: getSizeLabel(c), type: 'rating', stars, destination: 'Google Reviews', note, timestamp: Date.now() });
+      saveState();
+      showToast(`Thank you for ${stars}★ rating!`);
+    }
+
+    function openPublicDest(cid, dest, url) {
+      const c = state.cards.find(x => x.id === cid); if (!c) return;
+      state.events.unshift({ id: 'e_' + Date.now(), cardId: c.id, serialId: c.serialId, shopName: c.shopName, sizeLabel: getSizeLabel(c), type: 'scan', stars: null, destination: dest, note: '', timestamp: Date.now() });
+      saveState();
+      if (url && url.startsWith('http')) { window.location.href = url; }
+    }
+
+    function toggleCardStatus(id) { const c = state.cards.find(x => x.id === id); if (!c) return; c.active = !c.active; saveState(); renderAll(); }
+    function deleteCard(id) { state.cards = state.cards.filter(c => c.id !== id); saveState(); renderAll(); showToast('Card deleted'); }
+
+    function getCardInches(c) {
+      const wIn = c.format === '4x4' ? 4 : c.format === '4x6' ? 4 : (c.widthIn || 5);
+      const hIn = c.format === '4x4' ? 4 : c.format === '4x6' ? 6 : (c.heightIn || 7);
+      return { wIn, hIn };
+    }
+
+    function renderCardToCanvas(c, w, h) {
+      return new Promise((resolve) => {
+        const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        const scaleRef = w / 1200;
+
+        const finish = () => {
+          if (c.showStars !== false) {
+            const starPx = Math.round(68 * scaleRef * ((c.starSizePct ?? 100) / 100));
+            ctx.fillStyle = '#f59e0b';
+            ctx.font = `bold ${starPx}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('★★★★★', ((c.starX ?? 50) / 100) * w, ((c.starY ?? 16) / 100) * h);
+          }
+          if (typeof qrcode !== 'undefined') {
+            const qr = qrcode(0, 'M'); qr.addData(getCardUrl(c.serialId)); qr.make();
+            const cnt = qr.getModuleCount();
+            const qrBox = w * ((c.qrSizePct ?? 36) / 100);
+            const cell = Math.max(2, Math.floor(qrBox / cnt)), act = cell * cnt;
+            const pad = Math.round(24 * scaleRef);
+            const labelH = Math.round(48 * scaleRef);
+            const qx = Math.max(pad, Math.min(w - act - pad, ((c.qrX ?? 50) / 100) * w - act / 2));
+            const qy = Math.max(pad, Math.min(h - act - pad - labelH, ((c.qrY ?? 72) / 100) * h - act / 2));
+            ctx.fillStyle = '#ffffff'; ctx.fillRect(qx - pad, qy - pad, act + pad * 2, act + pad * 2 + labelH * 0.7);
+            ctx.fillStyle = '#09090b';
+            for (let r = 0; r < cnt; r++) for (let col = 0; col < cnt; col++) if (qr.isDark(r, col)) ctx.fillRect(qx + col * cell, qy + r * cell, cell, cell);
+            ctx.fillStyle = '#52525b';
+            ctx.font = `bold ${Math.max(12, Math.round(28 * scaleRef))}px monospace`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'alphabetic';
+            ctx.fillText(c.serialId, qx + act / 2, qy + act + Math.round(32 * scaleRef));
+          }
+          resolve(canvas);
+        };
+
+        if (c.customBg) {
+          const img = new Image();
+          img.onload = () => {
+            const bz = (c.bgZoom ?? 100) / 100, bx = (c.bgPosX ?? 50) / 100, by = (c.bgPosY ?? 50) / 100;
+            const base = Math.max(w / img.width, h / img.height);
+            const dw = img.width * base * bz, dh = img.height * base * bz;
+            ctx.drawImage(img, (w - dw) * bx, (h - dh) * by, dw, dh);
+            finish();
+          };
+          img.onerror = () => { ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 0, w, h); finish(); };
+          img.src = c.customBg;
+        } else {
+          ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 0, w, h); finish();
+        }
+      });
+    }
+
+    function dataUrlToBytes(dataUrl) {
+      const b64 = dataUrl.split(',')[1];
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes;
+    }
+
+    // Pure-JS Multi-Page PDF 1.4 Builder (No external library needed)
+    function buildPdfFromPages(pages) {
+      const enc = new TextEncoder();
+      const chunks = [];
+      const offsets = [0];
+      let byteLen = 0;
+      const pushStr = (s) => { const b = enc.encode(s); chunks.push(b); byteLen += b.length; };
+      const pushBytes = (b) => { chunks.push(b); byteLen += b.length; };
+      const startObj = (id) => { offsets[id] = byteLen; pushStr(`${id} 0 obj\n`); };
+
+      pushStr('%PDF-1.4\n');
+      pushBytes(new Uint8Array([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]));
+
+      const pageObjIds = [];
+      let nextId = 3;
+      const pageRecords = pages.map((p, idx) => {
+        const pageId = nextId++;
+        const contentId = nextId++;
+        const imgId = nextId++;
+        pageObjIds.push(pageId);
+        return { ...p, idx, pageId, contentId, imgId, jpeg: dataUrlToBytes(p.canvas.toDataURL('image/jpeg', 0.92)) };
+      });
+
+      startObj(1);
+      pushStr('<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+      startObj(2);
+      pushStr(`<< /Type /Pages /Kids [${pageObjIds.map(id => `${id} 0 R`).join(' ')}] /Count ${pageObjIds.length} >>\nendobj\n`);
+
+      pageRecords.forEach(pr => {
+        const wPt = pr.widthPt.toFixed(2), hPt = pr.heightPt.toFixed(2);
+        const imName = `/Im${pr.idx}`;
+        const stream = `q\n${wPt} 0 0 ${hPt} 0 0 cm\n${imName} Do\nQ\n`;
+
+        startObj(pr.pageId);
+        pushStr(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${wPt} ${hPt}] /Resources << /XObject << ${imName} ${pr.imgId} 0 R >> >> /Contents ${pr.contentId} 0 R >>\nendobj\n`);
+
+        startObj(pr.contentId);
+        pushStr(`<< /Length ${stream.length} >>\nstream\n${stream}endstream\nendobj\n`);
+
+        startObj(pr.imgId);
+        pushStr(`<< /Type /XObject /Subtype /Image /Width ${pr.canvas.width} /Height ${pr.canvas.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${pr.jpeg.length} >>\nstream\n`);
+        pushBytes(pr.jpeg);
+        pushStr('\nendstream\nendobj\n');
+      });
+
+      const xrefPos = byteLen;
+      pushStr(`xref\n0 ${nextId}\n0000000000 65535 f \n`);
+      for (let i = 1; i < nextId; i++) {
+        pushStr(String(offsets[i]).padStart(10, '0') + ' 00000 n \n');
+      }
+      pushStr(`trailer\n<< /Size ${nextId} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
+      return new Blob(chunks, { type: 'application/pdf' });
+    }
+
+    function triggerBlobDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+
+    async function downloadCardPNG(cid) {
+      const c = state.cards.find(x => x.id === cid); if (!c) return;
+      const { wIn, hIn } = getCardInches(c);
+      const w = Math.round(wIn * 300), h = Math.round(hIn * 300);
+      const canvas = await renderCardToCanvas(c, w, h);
+      const dataUrl = canvas.toDataURL('image/png');
+      window._lastCardId = cid;
+      window._lastPngDataUrl = dataUrl;
+      window._lastPngName = `${c.serialId}_${wIn}x${hIn}in.png`;
+      canvas.toBlob(blob => { window._lastPngBlob = blob; }, 'image/png');
+
+      document.getElementById('dlPreviewImg').src = dataUrl;
+      document.getElementById('dlModalTitle').textContent = `${c.serialId} (${wIn}×${hIn} in)`;
+      const m = document.getElementById('downloadPreviewModal'); m.classList.remove('hidden'); m.classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function triggerPngDownload() {
+      if (window._lastPngBlob) {
+        triggerBlobDownload(window._lastPngBlob, window._lastPngName || 'qrizo_card.png');
+        logDownload('single', window._lastPngName || 'Single Card', 'PNG', 1, window._lastCardId);
+        showToast('PNG download started');
+      } else if (window._lastPngDataUrl) {
+        const a = document.createElement('a'); a.href = window._lastPngDataUrl; a.download = window._lastPngName || 'qrizo_card.png'; a.click();
+        showToast('PNG download started');
+      }
+    }
+
+    async function downloadCardPDF(cid) {
+      const c = state.cards.find(x => x.id === cid); if (!c) return;
+      const { wIn, hIn } = getCardInches(c);
+      const canvas = await renderCardToCanvas(c, Math.round(wIn * 300), Math.round(hIn * 300));
+      const pdfBlob = buildPdfFromPages([{ canvas, widthPt: wIn * 72, heightPt: hIn * 72 }]);
+      triggerBlobDownload(pdfBlob, `${c.serialId}_${wIn}x${hIn}in.pdf`);
+      logDownload('single', `${c.serialId} (${wIn}×${hIn} In)`, 'PDF', 1, c.id);
+      showToast('PDF downloaded!');
+    }
+
+    function downloadCurrentCardPDF() {
+      if (window._lastCardId) downloadCardPDF(window._lastCardId);
+    }
+
+    function closeDownloadModal() { const m = document.getElementById('downloadPreviewModal'); m.classList.add('hidden'); m.classList.remove('flex'); }
+
+    async function shareGeneratedPNG() {
+      try {
+        let blob = window._lastPngBlob;
+        if (!blob && window._lastPngDataUrl) {
+          const res = await fetch(window._lastPngDataUrl); blob = await res.blob();
+        }
+        if (blob) {
+          const file = new File([blob], window._lastPngName || 'qrizo_card.png', { type: 'image/png' });
+          if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], title: 'Qrizo QR Card' });
+            logDownload('single', window._lastPngName || 'Single Card', 'Gallery', 1, window._lastCardId);
+            return;
+          }
+        }
+      } catch (e) {}
+      showToast('Long-press the image above & tap Save Image');
+    }
+
+    // === A4 PRINT SHEET CALCULATOR & GENERATOR ===
+    function computeA4Layout(cardW, cardH, orientMode, gapIn) {
+      const margin = 0.2;
+      const tryOrient = (pageW, pageH, label) => {
+        const usableW = pageW - margin * 2, usableH = pageH - margin * 2;
+        const c1 = Math.max(0, Math.floor((usableW + gapIn) / (cardW + gapIn)));
+        const r1 = Math.max(0, Math.floor((usableH + gapIn) / (cardH + gapIn)));
+        const count1 = c1 * r1;
+
+        const c2 = Math.max(0, Math.floor((usableW + gapIn) / (cardH + gapIn)));
+        const r2 = Math.max(0, Math.floor((usableH + gapIn) / (cardW + gapIn)));
+        const count2 = c2 * r2;
+
+        if (count2 > count1) return { pageW, pageH, label, cols: c2, rows: r2, count: count2, drawW: cardH, drawH: cardW, rotated: true };
+        return { pageW, pageH, label, cols: c1, rows: r1, count: count1, drawW: cardW, drawH: cardH, rotated: false };
+      };
+
+      const port = tryOrient(8.27, 11.69, 'Portrait A4');
+      const land = tryOrient(11.69, 8.27, 'Landscape A4');
+      if (orientMode === 'portrait') return port;
+      if (orientMode === 'landscape') return land;
+      return land.count > port.count ? land : port;
+    }
+
+    function renderA4Preview() {
+      const box = document.getElementById('a4SheetPreview');
+      const badge = document.getElementById('a4FitBadge');
+      const stats = document.getElementById('a4StatsBox');
+      const caption = document.getElementById('a4PreviewCaption');
+      const pickerWrap = document.getElementById('a4CardPickerWrap');
+      if (!box || !state.cards.length) return;
+
+      const mode = document.getElementById('a4ModeSelect').value;
+      pickerWrap.classList.toggle('hidden', mode === 'all');
+
+      const cid = document.getElementById('a4CardSelect').value || state.cards[0].id;
+      const refCard = state.cards.find(c => c.id === cid) || state.cards[0];
+      const { wIn, hIn } = getCardInches(refCard);
+      const orient = document.getElementById('a4OrientSelect').value;
+      const gapIn = parseFloat(document.getElementById('a4GapSelect').value) || 0;
+      const showCut = document.getElementById('a4CutMarks').checked;
+
+      const lay = computeA4Layout(wIn, hIn, orient, gapIn);
+      window._lastA4PerPage = lay.count;
+      window._lastA4Mode = mode;
+      const perPage = Math.max(1, lay.count);
+      const activeList = mode === 'all' ? state.cards.filter(c => c.active) : [refCard];
+      const totalPages = mode === 'all' ? Math.max(1, Math.ceil(activeList.length / perPage)) : 1;
+
+      badge.textContent = `1 A4 Page = ${lay.count} Card${lay.count === 1 ? '' : 's'} (${lay.cols} × ${lay.rows})`;
+      caption.textContent = `${lay.label} • Page 1 of ${totalPages}${lay.rotated ? ' (Auto-Rotated for Max Fit)' : ''}`;
+      stats.innerHTML = `
+        <div>• Card Size: <b class="text-white">${wIn} × ${hIn} In</b></div>
+        <div>• Layout: <b class="text-emerald-400">${lay.cols} Columns × ${lay.rows} Rows = ${lay.count} Cards / A4</b></div>
+        <div>• Total Pages: <b class="text-white">${totalPages} A4 Page${totalPages > 1 ? 's' : ''}</b></div>
+      `;
+
+      const previewMaxW = 280;
+      const pxPerIn = previewMaxW / lay.pageW;
+      box.style.width = `${Math.round(lay.pageW * pxPerIn)}px`;
+      box.style.height = `${Math.round(lay.pageH * pxPerIn)}px`;
+
+      const gridW = lay.cols * lay.drawW + Math.max(0, lay.cols - 1) * gapIn;
+      const gridH = lay.rows * lay.drawH + Math.max(0, lay.rows - 1) * gapIn;
+      const startX = (lay.pageW - gridW) / 2;
+      const startY = (lay.pageH - gridH) / 2;
+
+      let cellsHtml = '';
+      for (let r = 0; r < lay.rows; r++) {
+        for (let col = 0; col < lay.cols; col++) {
+          const idx = r * lay.cols + col;
+          const cardObj = mode === 'all' ? activeList[idx] : refCard;
+          if (!cardObj) continue;
+          const x = (startX + col * (lay.drawW + gapIn)) * pxPerIn;
+          const y = (startY + r * (lay.drawH + gapIn)) * pxPerIn;
+          const cw = lay.drawW * pxPerIn;
+          const ch = lay.drawH * pxPerIn;
+          const innerW = wIn * pxPerIn, innerH = hIn * pxPerIn;
+          const rotStyle = lay.rotated ? `width:${innerW}px;height:${innerH}px;transform:rotate(90deg);transform-origin:center;` : `width:100%;height:100%;`;
+          cellsHtml += `
+            <div style="left:${x}px;top:${y}px;width:${cw}px;height:${ch}px;${showCut ? 'border:1px dashed #94a3b8;' : ''}" class="absolute flex items-center justify-center overflow-hidden">
+              <div style="${rotStyle}" class="shrink-0 overflow-hidden">${renderCardHTML(cardObj, false)}</div>
+            </div>
+          `;
+        }
+      }
+      box.innerHTML = cellsHtml || '<div class="p-4 text-xs text-red-500">Card larger than A4 page</div>';
+    }
+
+    async function generateA4Canvases() {
+      const mode = document.getElementById('a4ModeSelect').value;
+      const cid = document.getElementById('a4CardSelect').value || state.cards[0]?.id;
+      const refCard = state.cards.find(c => c.id === cid) || state.cards[0];
+      if (!refCard) return [];
+
+      const { wIn, hIn } = getCardInches(refCard);
+      const orient = document.getElementById('a4OrientSelect').value;
+      const gapIn = parseFloat(document.getElementById('a4GapSelect').value) || 0;
+      const showCut = document.getElementById('a4CutMarks').checked;
+      const lay = computeA4Layout(wIn, hIn, orient, gapIn);
+      window._lastA4PerPage = lay.count;
+      window._lastA4Mode = mode;
+      if (lay.count < 1) { showToast('Card is larger than A4'); return []; }
+
+      const DPI = 200; // 1654 x 2338 px crisp print A4
+      const pagePxW = Math.round(lay.pageW * DPI);
+      const pagePxH = Math.round(lay.pageH * DPI);
+      const gridW = lay.cols * lay.drawW + Math.max(0, lay.cols - 1) * gapIn;
+      const gridH = lay.rows * lay.drawH + Math.max(0, lay.rows - 1) * gapIn;
+      const startX = (lay.pageW - gridW) / 2;
+      const startY = (lay.pageH - gridH) / 2;
+
+      const list = mode === 'all' ? state.cards.filter(c => c.active) : Array(lay.count).fill(refCard);
+      const pages = [];
+      for (let p = 0; p < Math.ceil(list.length / lay.count); p++) {
+        const sheet = document.createElement('canvas');
+        sheet.width = pagePxW; sheet.height = pagePxH;
+        const ctx = sheet.getContext('2d');
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, pagePxW, pagePxH);
+
+        for (let r = 0; r < lay.rows; r++) {
+          for (let col = 0; col < lay.cols; col++) {
+            const cardObj = list[p * lay.count + r * lay.cols + col];
+            if (!cardObj) continue;
+            const cSize = getCardInches(cardObj);
+            const cardCanvas = await renderCardToCanvas(cardObj, Math.round(cSize.wIn * DPI), Math.round(cSize.hIn * DPI));
+            const x = Math.round((startX + col * (lay.drawW + gapIn)) * DPI);
+            const y = Math.round((startY + r * (lay.drawH + gapIn)) * DPI);
+            const cw = Math.round(lay.drawW * DPI), ch = Math.round(lay.drawH * DPI);
+
+            ctx.save();
+            if (lay.rotated) {
+              ctx.translate(x + cw / 2, y + ch / 2);
+              ctx.rotate(Math.PI / 2);
+              ctx.drawImage(cardCanvas, -ch / 2, -cw / 2, ch, cw);
+            } else {
+              ctx.drawImage(cardCanvas, x, y, cw, ch);
+            }
+            ctx.restore();
+
+            if (showCut) {
+              ctx.save();
+              ctx.strokeStyle = '#94a3b8';
+              ctx.lineWidth = 2;
+              ctx.setLineDash([8, 6]);
+              ctx.strokeRect(x, y, cw, ch);
+              ctx.restore();
+            }
+          }
+        }
+        pages.push({ canvas: sheet, widthPt: lay.pageW * 72, heightPt: lay.pageH * 72 });
+      }
+      return pages;
+    }
+
+    async function downloadA4PDF() {
+      try {
+        showToast('Generating A4 PDF...');
+        const pages = await generateA4Canvases();
+        if (!pages.length) return;
+        const pdfBlob = buildPdfFromPages(pages);
+        triggerBlobDownload(pdfBlob, `qrizo_a4_sheet_${pages.length}p.pdf`);
+        const cnt = window._lastA4Mode === 'all' ? state.cards.filter(c=>c.active).length : (window._lastA4PerPage || 1);
+        logDownload('bulk', `A4 Bulk Sheet (${pages.length} Page)`, 'PDF', cnt, null);
+        showToast(`A4 PDF (${pages.length} page${pages.length > 1 ? 's' : ''}) downloaded!`);
+      } catch (err) { showToast('PDF Error: ' + err.message); }
+    }
+
+    async function downloadA4PNG() {
+      try {
+        showToast('Generating A4 PNG...');
+        const pages = await generateA4Canvases();
+        if (!pages.length) return;
+        pages[0].canvas.toBlob(blob => {
+          if (blob) {
+            triggerBlobDownload(blob, 'qrizo_a4_sheet_page1.png');
+            logDownload('bulk', 'A4 Sheet Page 1', 'PNG', window._lastA4PerPage || 1, null);
+            showToast('A4 PNG downloaded!');
+          }
+        }, 'image/png');
+      } catch (err) { showToast('PNG Error: ' + err.message); }
+    }
+
+
+    function logDownload(kind, label, format, cardCount = 1, cardId = null) {
+      if (!Array.isArray(state.downloads)) state.downloads = [];
+      state.downloads.unshift({
+        id: 'dl_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        kind, label, format, cardCount, cardId, timestamp: Date.now()
+      });
+      saveState();
+      renderDownloads();
+    }
+
+    function renderDownloads() {
+      const list = state.downloads || [];
+      const singles = list.filter(d => d.kind === 'single');
+      const bulks = list.filter(d => d.kind === 'bulk');
+      const totalCards = list.reduce((a, b) => a + (b.cardCount || 1), 0);
+      const bulkCards = bulks.reduce((a, b) => a + (b.cardCount || 1), 0);
+
+      const badge = document.getElementById('sidebarDlBadge');
+      if (badge) badge.textContent = totalCards;
+      const sSingle = document.getElementById('sidebarSingleDl');
+      if (sSingle) sSingle.textContent = singles.length;
+      const sBulk = document.getElementById('sidebarBulkDl');
+      if (sBulk) sBulk.textContent = bulkCards;
+
+      const elTot = document.getElementById('dlTotalCount');
+      if (!elTot) return;
+      elTot.textContent = totalCards;
+      document.getElementById('dlSingleCount').textContent = singles.length;
+      document.getElementById('dlSingleSub').textContent = `${singles.filter(d=>d.format==='PNG').length} PNG • ${singles.filter(d=>d.format==='PDF').length} PDF`;
+      document.getElementById('dlBulkCount').textContent = bulkCards;
+      document.getElementById('dlBulkSub').textContent = `${bulks.length} batches (${bulkCards} cards)`;
+      document.getElementById('dlSingleBadge').textContent = `${singles.length} items`;
+      document.getElementById('dlBulkBadge').textContent = `${bulks.length} batches`;
+
+      document.getElementById('dlSingleList').innerHTML = singles.map(d => `
+        <div class="subpanel rounded-lg p-3 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-xs font-semibold text-white truncate">${escapeHtml(d.label)}</div>
+            <div class="text-[11px] text-zinc-500">${d.format} • ${new Date(d.timestamp).toLocaleString('en-IN', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' })}</div>
+          </div>
+          ${d.cardId ? `<button onclick="downloadCardPNG('${d.cardId}')" class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white shrink-0">Re-Download</button>` : ''}
+        </div>
+      `).join('') || '<div class="text-xs text-zinc-500 py-4 text-center">No single card downloads yet.</div>';
+
+      document.getElementById('dlBulkList').innerHTML = bulks.map(d => `
+        <div class="subpanel rounded-lg p-3 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-xs font-semibold text-white truncate">${escapeHtml(d.label)}</div>
+            <div class="text-[11px] text-zinc-500">${d.cardCount} Cards • ${d.format} • ${new Date(d.timestamp).toLocaleString('en-IN', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' })}</div>
+          </div>
+          <span class="px-2 py-0.5 rounded bg-purple-500/10 border border-purple-500/30 text-purple-300 text-[10px] font-semibold shrink-0">${d.cardCount} Cards</span>
+        </div>
+      `).join('') || '<div class="text-xs text-zinc-500 py-4 text-center">No bulk / A4 downloads yet.</div>';
+    }
+
+    function clearDownloadHistory() {
+      state.downloads = [];
+      saveState();
+      renderDownloads();
+      showToast('Download log cleared');
+    }
+
+    function printCurrentCard() {
+      if (!window._lastPngDataUrl) return;
+      const pa = document.getElementById('printArea');
+      pa.innerHTML = `<div style="display:flex;justify-content:center;align-items:center;min-height:95vh;"><img src="${window._lastPngDataUrl}" style="max-width:100%;max-height:95vh;" /></div>`;
+      logDownload('single', window._lastPngName || 'Single Card', 'Print PDF', 1, window._lastCardId);
+      setTimeout(() => window.print(), 150);
+    }
+
+    async function printA4Sheet() {
+      try {
+        showToast('Preparing A4 print...');
+        const pages = await generateA4Canvases();
+        if (!pages.length) return;
+        const pa = document.getElementById('printArea');
+        pa.innerHTML = pages.map(p => `<div style="page-break-after:always;display:flex;justify-content:center;align-items:center;"><img src="${p.canvas.toDataURL('image/jpeg', 0.92)}" style="width:100%;height:auto;" /></div>`).join('');
+        const totalCards = pages.length * (window._lastA4PerPage || 1);
+        logDownload('bulk', `A4 Print (${pages.length} Page)`, 'Print PDF', totalCards, null);
+        setTimeout(() => window.print(), 200);
+      } catch (err) { showToast('Print error: ' + err.message); }
+    }
+
+    function exportCSV() {
+      const rows = [['Serial ID', 'Shop', 'Title', 'Size', 'Status', 'Scans', 'Week Ratings', 'Month Ratings'].join(',')];
+      state.cards.forEach(c => {
+        const st = getCardStats(c.id);
+        rows.push([c.serialId, `"${c.shopName}"`, `"${c.title}"`, getSizeLabel(c), c.active ? 'Active' : 'Paused', st.totalScans, st.weekRatings, st.monthRatings].join(','));
+      });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([rows.join('\n')], { type: 'text/csv' }));
+      a.download = 'qrizo_inventory.csv'; a.click();
+    }
+
+    function toggleViewMode() { viewMode = viewMode === 'grid' ? 'list' : 'grid'; renderInventory(); }
+    function resetDemoData() { state = defaultData(); saveState(); applyAuthUI(); showToast('Reset complete'); }
+    function escapeHtml(s) { return String(s || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])); }
+
+    function renderAll() {
+      renderInventory();
+      renderShops();
+      renderShopkeeperDashboard();
+      renderFormats();
+      renderGallery();
+      renderDownloads();
+      renderActivity();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const cardParam = new URLSearchParams(window.location.search).get('card');
+      if (cardParam) { openPublicScanView(cardParam); }
+      else { applyAuthUI(); }
+    });
+  </script>
+</body>
+</html>
